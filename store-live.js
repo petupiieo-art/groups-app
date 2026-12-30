@@ -216,7 +216,7 @@
       var list = DB.students.filter(function (s) { return s.group === group && self.inScope(u, s.group); });
       return list.map(function (s) {
         var r = DB.attendance.filter(function (x) { return x.date === date && String(x.code) === String(s.code); })[0];
-        return { code: s.code, name: s.name, status: r ? r.status : '', by: r ? r.by : '' };
+        return { id: r ? r.id : '', code: s.code, name: s.name, status: r ? r.status : '', by: r ? r.by : '' };
       });
     },
 
@@ -375,6 +375,35 @@
         logWrite('مسح درجة امتحان', s.name + (ex && ex.title ? ' — ' + ex.title : ''));
       }
       await refresh(['grades', 'log']);
+      return true;
+    },
+
+    deletePayment: async function (id) {
+      var p = DB.payments.filter(function (x) { return String(x.id) === String(id); })[0];
+      if (!p) return false;
+      await SB.remove('payments', 'id=eq.' + id);
+      DB.payments = DB.payments.filter(function (x) { return String(x.id) !== String(id); });
+      logWrite('مسح دفعة', (p.name || '') + ' — ' + p.amount + ' ج.م');
+      try { if (window.App && App.render) App.render(); } catch (e) {}
+      load(['log']).catch(function () {});
+      return true;
+    },
+
+    deleteGrade: async function (id) {
+      var g = DB.grades.filter(function (x) { return String(x.id) === String(id); })[0];
+      if (!g) return false;
+      await SB.remove('grades', 'id=eq.' + id);
+      logWrite('مسح درجة', (g.name || '') + ' — ' + g.score + '/' + g.max + (g.exam ? ' — ' + g.exam : ''));
+      await refresh(['grades', 'exams', 'log']);
+      return true;
+    },
+
+    deleteAttendance: async function (id) {
+      var a = DB.attendance.filter(function (x) { return String(x.id) === String(id); })[0];
+      if (!a) return false;
+      await SB.remove('attendance', 'id=eq.' + id);
+      logWrite('مسح حضور', (a.name || '') + ' — ' + a.date + ' (' + a.status + ')');
+      await refresh(['attendance', 'log']);
       return true;
     },
 
