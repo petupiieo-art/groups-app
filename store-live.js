@@ -244,9 +244,11 @@
     savePayment: async function (code, month, amount, method, note) {
       var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
       if (!s) return false;
-      await SB.insert('payments', [{ student_id: s.id, amount: num(amount), paid_on: UI.todayISO(), method: method || 'كاش', note: note || '' }]);
+      var rows = await SB.insert('payments', [{ student_id: s.id, amount: num(amount), paid_on: UI.todayISO(), method: method || 'كاش', note: note || '' }]);
+      var p = (rows && rows[0]) || {};
+      DB.payments.unshift({ id: p.id, date: p.paid_on || UI.todayISO(), code: String(s.code), name: s.name, group: s.group, month: 'ديسمبر', amount: num(amount), method: method || 'كاش', note: note || '', by: '' });
       logWrite('تسجيل دفعة', s.name + ' — ' + amount + ' ج.م');
-      await refresh(['payments']);
+      try { if (window.App && App.render) App.render(); } catch (e) {}
       return true;
     },
 
@@ -378,7 +380,11 @@
     saveSettings: async function (patch) {
       var rows = Object.keys(patch).map(function (k) { return { key: k === 'monthPrice' ? 'month_price' : k === 'sessionPrice' ? 'session_price' : k === 'alertAfter' ? 'alert_after' : k, value: String(patch[k]) }; });
       await SB.insert('settings?on_conflict=key', rows);
-      await refresh(['settings']); return true;
+      DB.settings.monthPrice = num(patch.monthPrice != null ? patch.monthPrice : DB.settings.monthPrice);
+      DB.settings.sessionPrice = num(patch.sessionPrice != null ? patch.sessionPrice : DB.settings.sessionPrice);
+      DB.settings.alertAfter = num(patch.alertAfter != null ? patch.alertAfter : DB.settings.alertAfter);
+      try { if (window.App && App.render) App.render(); } catch (e) {}
+      return true;
     }
   };
 
