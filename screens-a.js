@@ -97,7 +97,7 @@
     var s = r.student, st = r.stats, m = r.money, g = r.grades;
 
     var out = '<a class="back" href="#/students">' + I('back') + ' كل الطلاب</a>' +
-      '<div class="page-title">' + s.name + '</div><div class="page-sub">كود ' + s.code + ' · ' + s.group + '</div>';
+      '<div class="page-title">' + s.name + '</div><div class="page-sub">كود ' + s.code + ' · ' + s.group + ' · <a href="#/edit/' + s.code + '" style="color:var(--honey);font-weight:700;text-decoration:none">تعديل البيانات</a></div>';
 
     out += '<div class="hero"><div style="flex:1">' +
       '<div class="label">' + s.group + '</div>' +
@@ -150,6 +150,46 @@
     out += '<div class="grid2"><a class="btn ghost" href="#/qr/' + s.code + '">' + I('qr') + ' كود الطالب</a>' +
       '<a class="btn ghost" href="#/messages/' + s.code + '">' + I('msg') + ' رسالة</a></div>';
     return out;
+  };
+
+  function esc(v) { return String(v == null ? '' : v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
+
+  S.studentEdit = function (params) {
+    var r = Store.student(params.code);
+    if (!r) return '<div class="empty">مفيش طالب بالكود ده</div>';
+    var s = r.student, groups = Store.allGroups();
+    return '<a class="back" href="#/student/' + s.code + '">' + I('back') + ' ' + s.name + '</a>' +
+      '<div class="page-title">تعديل بيانات الطالب</div><div class="page-sub">كود ' + s.code + '</div>' +
+      '<div class="card">' +
+      '<label class="field"><span>اسم الطالب</span><input class="input" id="e_name" value="' + esc(s.name) + '"></label>' +
+      '<label class="field"><span>موبايل الطالب</span><input class="input" id="e_phone" inputmode="tel" value="' + esc(s.phone) + '"></label>' +
+      '<label class="field"><span>موبايل ولي الأمر</span><input class="input" id="e_parent" inputmode="tel" value="' + esc(s.parent) + '"></label>' +
+      '<label class="field"><span>المجموعة</span><select class="input" id="e_group">' +
+      groups.map(function (g) { return '<option ' + (g.name === s.group ? 'selected' : '') + '>' + g.name + '</option>'; }).join('') +
+      '</select></label>' +
+      '<label class="field"><span>الصف</span><input class="input" id="e_grade" value="' + esc(s.grade) + '"></label>' +
+      '<button class="btn primary" onclick="Screens.saveEditStudent(\'' + s.code + '\')">حفظ التعديل</button></div>';
+  };
+
+  S.saveEditStudent = function (code) {
+    var r = Store.student(code);
+    if (!r) return UI.toast('مفيش طالب بالكود ده');
+    var s = r.student;
+    var name = (document.getElementById('e_name').value || '').trim();
+    if (!name) return UI.toast('اكتب اسم الطالب');
+    var ph = egMobile(document.getElementById('e_phone').value);
+    if (ph === null) return UI.toast('موبايل الطالب مش صح — 01 وبعده 8 أرقام، مثال 01012345678');
+    var pa = egMobile(document.getElementById('e_parent').value);
+    if (pa === null) return UI.toast('موبايل ولي الأمر مش صح — 01 وبعده 8 أرقام، مثال 01012345678');
+    Store.saveStudent({
+      id: s.id, code: s.code, name: name, phone: ph, parent: pa,
+      group: document.getElementById('e_group').value,
+      grade: (document.getElementById('e_grade').value || '').trim(),
+      joined: s.joined, status: s.status
+    }).then(function () {
+      UI.toast('اتحفظ التعديل');
+      location.hash = '#/student/' + code;
+    }).catch(function (e) { UI.toast('مش عارفين نحفظ: ' + (e && e.message ? e.message : '')); });
   };
 
   S.studentNew = function () {
