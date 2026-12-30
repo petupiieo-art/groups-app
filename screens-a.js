@@ -124,8 +124,12 @@
 
     out += '<div class="card"><div class="card-head"><h3>الدرجات</h3>' +
       '<a class="act" href="#/grades/' + encodeURIComponent(s.code) + '">كل الدرجات</a></div>';
-    if (!g.sessions.length) out += '<div class="empty">مفيش درجات مسجلة</div>';
-    else {
+    if (!g.sessions.length && !g.full.length) out += '<div class="empty">مفيش درجات مسجلة</div>';
+    else if (!g.sessions.length) {
+      var fe = g.full[0];
+      out += '<div class="row"><div class="grow"><div class="t1">' + UI.esc(fe.exam || 'امتحان شامل') + ' · ' + UI.niceDate(fe.date) +
+        '</div><div class="t2">من ' + fe.max + '</div></div><div class="end"><span class="chip ok">' + fe.score + '</span></div></div>';
+    } else {
       var last = g.sessions[0];
       out += '<div class="row"><div class="grow"><div class="t1">آخر حصة ' + UI.niceDate(last.date) + '</div>' +
         '<div class="t2">من ' + last.max + ' · متوسط ' + g.avg.toFixed(1) + '</div></div>' +
