@@ -120,9 +120,13 @@
 
   async function logWrite(action, detail) {
     try {
-      var u = myUser();
-      await SB.insert('audit_log', [{ actor_email: u ? u.email : (SB.user() || {}).email, action: action, detail: detail || '' }]);
-    } catch (e) { /* السجل مايوقفش الشغل */ }
+      await SB.rpc('log_action', { p_action: action, p_detail: detail || '' });
+    } catch (e) {
+      try {
+        var u = myUser();
+        await SB.insert('audit_log', [{ actor_email: u ? u.email : (SB.user() || {}).email, action: action, detail: detail || '' }]);
+      } catch (e2) { /* السجل مايوقفش الشغل */ }
+    }
   }
 
   /* ---------- نفس واجهة Store ---------- */
