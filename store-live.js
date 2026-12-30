@@ -37,7 +37,8 @@
       SB.select('payments', 'select=*,students(code,name,group_id)&order=paid_on.desc'),
       SB.select('staff', 'select=*,permissions(part,level),staff_groups(group_id)'),
       SB.select('settings', 'select=key,value'),
-      SB.select('audit_log', 'select=*&order=at.desc&limit=60')
+      SB.select('audit_log', 'select=*&order=at.desc&limit=60'),
+      SB.select('exams', 'select=*,exam_groups(group_id),grades(student_id)&order=exam_date.desc')
     ]);
 
     DB.groups = (res[0] || []).map(function (g) {
@@ -56,7 +57,7 @@
 
     DB.grades = (res[3] || []).map(function (x) {
       var e = x.exams || {};
-      return { id: x.id, date: e.exam_date || '', group: '', code: x.students ? x.students.code : '', name: x.students ? x.students.name : '', score: num(x.score), max: num(e.max_score), exam: e.title || '', kind: e.kind === 'session' ? 'session' : e.kind === 'makeup' ? 'makeup' : 'full', by: '' };
+      return { id: x.id, examId: x.exam_id, date: e.exam_date || '', group: '', code: x.students ? x.students.code : '', name: x.students ? x.students.name : '', score: num(x.score), max: num(e.max_score), exam: e.title || '', kind: e.kind === 'session' ? 'session' : e.kind === 'makeup' ? 'makeup' : 'full', by: '' };
     });
 
     DB.payments = (res[4] || []).map(function (p) {
@@ -79,6 +80,15 @@
     DB.settings.monthPrice = num(DB.settings.month_price || 250);
     DB.settings.sessionPrice = num(DB.settings.session_price || 80);
     DB.settings.alertAfter = num(DB.settings.alert_after || 3);
+
+    DB.exams = (res[8] || []).map(function (e) {
+      var names = (e.exam_groups || []).map(function (eg) {
+        var g = DB.groups.filter(function (x) { return x.id === eg.group_id; })[0];
+        return g ? g.name : null;
+      }).filter(Boolean);
+      return { id: e.id, kind: e.kind, title: e.title || '', date: e.exam_date, max: num(e.max_score),
+        details: e.details || '', groups: names, graded: (e.grades || []).length };
+    });
 
     DB.log = (res[7] || []).map(function (l) { return { id: l.id, at: (l.at || '').slice(0, 16).replace('T', ' '), by: l.actor_email || '', email: l.actor_email, action: l.action, detail: l.detail || '' }; });
     DB.loaded = true;
@@ -315,6 +325,40 @@
       }
       return 'أهلاً ولي أمر ' + s.name + '،\n' + 'حضور ' + s.name.split(' ')[0] + ' ' + (st.pct === null ? '—' : st.pct + '%') + '، وغياب ' + st.absent + ' حصة.\n' + (m.open > 0 ? 'فاضل ' + m.open + ' ج.م.\n' : 'الاشتراك مسدد.\n') + 'لو في أي استفسار أنا موجود.';
     },
+    exams: function () { return (DB.exams || []).slice(); },
+
+    saveExam: async function (e) {
+      var rows = await SB.insert('exams', [{ kind: 'comprehensive', title: e.title, exam_date: e.date, max_score: num(e.max), details: e.details || '' }]);
+      var examId = rows[0].id;
+      var gs = (e.groups || []).map(function (n) { return DB.groupIds[n]; }).filter(Boolean);
+      if (gs.length) await SB.insert('exam_groups', gs.map(function (id) { return { exam_id: examId, group_id: id }; }));
+      await logWrite('إضافة امتحان', e.title + ' — ' + (e.groups || []).join('، '));
+      await load();
+      return examId;
+    },
+
+    examRoster: function (examId) {
+      var e = (DB.exams || []).filter(function (x) { return String(x.id) === String(examId); })[0];
+      if (!e) return [];
+      var out = [];
+      DB.students.filter(function (s) { return (e.groups || []).indexOf(s.group) !== -1; }).forEach(function (s) {
+        var g = DB.grades.filter(function (x) { return String(x.code) === String(s.code) && x.examId === examId; })[0];
+        out.push({ code: s.code, name: s.name, group: s.group, score: g ? g.score : null });
+      });
+      return out;
+    },
+
+    saveExamGrade: async function (examId, code, score) {
+      var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
+      if (!s) return false;
+      await SB.remove('grades', 'exam_id=eq.' + examId + '&student_id=eq.' + s.id);
+      if (score !== null && score !== undefined && score !== '') {
+        await SB.insert('grades', [{ exam_id: examId, student_id: s.id, score: num(score) }]);
+      }
+      await load();
+      return true;
+    },
+
     saveSettings: async function (patch) {
       var rows = Object.keys(patch).map(function (k) { return { key: k === 'monthPrice' ? 'month_price' : k === 'sessionPrice' ? 'session_price' : k === 'alertAfter' ? 'alert_after' : k, value: String(patch[k]) }; });
       await SB.insert('settings?on_conflict=key', rows);

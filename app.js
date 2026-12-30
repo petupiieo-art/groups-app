@@ -15,6 +15,8 @@
     { re: /^\/attlog$/, fn: 'attLog', part: 'attendance', title: 'سجل الحضور' },
     { re: /^\/absences$/, fn: 'absences', part: 'absences', title: 'الغياب والتعويضات' },
     { re: /^\/missing$/, fn: 'missing', part: 'grades', title: 'حصص ناقصة' },
+    { re: /^\/exams$/, fn: 'exams', part: 'grades', title: 'الامتحانات' },
+    { re: /^\/exam\/(.+)$/, fn: 'exam', part: 'grades', title: 'امتحان' },
     { re: /^\/payments$/, fn: 'payments', part: 'payments', tab: 'money', title: 'المدفوعات' },
     { re: /^\/payfollow$/, fn: 'payfollow', part: 'payfollow', title: 'متابعة الدفع' },
     { re: /^\/messages$/, fn: 'messages', part: 'messages', title: 'الرسائل' },
@@ -92,6 +94,7 @@
       } else {
         if (route.fn === 'student') params.code = m.params[0];
         if (route.fn === 'grades' || route.fn === 'qr') params.code = m.params[0];
+        if (route.fn === 'exam') params.id = m.params[0];
         if (route.fn === 'students') { params.q = p.q.q || ''; params.group = p.q.group || ''; }
         if (route.fn === 'attendance') { params.group = p.q.group || ''; params.date = p.q.date || ''; }
         if (route.fn === 'payments') params.code = p.q.code || '';
