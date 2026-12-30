@@ -81,7 +81,12 @@
 
   function select(table, qs) { return rest('/' + table + (qs ? '?' + qs : '')); }
   function insert(table, rows) {
-    return rest('/' + table, { method: 'POST', headers: { Prefer: 'return=representation' }, body: rows });
+    var merge = String(table).indexOf('on_conflict=') !== -1;
+    return rest('/' + table, {
+      method: 'POST',
+      headers: { Prefer: (merge ? 'resolution=merge-duplicates,' : '') + 'return=representation' },
+      body: rows
+    });
   }
   function update(table, qs, patch) {
     return rest('/' + table + '?' + qs, { method: 'PATCH', headers: { Prefer: 'return=representation' }, body: patch });
