@@ -16,6 +16,7 @@
     { re: /^\/absences$/, fn: 'absences', part: 'absences', title: 'الغياب والتعويضات' },
     { re: /^\/missing$/, fn: 'missing', part: 'grades', title: 'حصص ناقصة' },
     { re: /^\/exams$/, fn: 'exams', part: 'grades', title: 'الامتحانات' },
+    { re: /^\/cards$/, fn: 'cards', part: 'students', title: 'طباعة الكروت' },
     { re: /^\/exam\/(.+)$/, fn: 'exam', part: 'grades', title: 'امتحان' },
     { re: /^\/payments$/, fn: 'payments', part: 'payments', tab: 'money', title: 'المدفوعات' },
     { re: /^\/payfollow$/, fn: 'payfollow', part: 'payfollow', title: 'متابعة الدفع' },
@@ -98,6 +99,7 @@
         if (route.fn === 'students') { params.q = p.q.q || ''; params.group = p.q.group || ''; }
         if (route.fn === 'attendance') { params.group = p.q.group || ''; params.date = p.q.date || ''; }
         if (route.fn === 'payments') params.code = p.q.code || '';
+        if (route.fn === 'cards') params.group = p.q.group || '';
         if (route.fn === 'messages') params.code = p.q.code || '';
         try {
           view.innerHTML = S[route.fn](params);
