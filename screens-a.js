@@ -13,6 +13,13 @@
     var out = '<div class="top"><a class="avatar" href="#/settings">' + UI.initials(u.name) + '</a>' +
       '<div class="grow"><div class="hi">' + hi + '</div><div class="name">' + UI.esc(u.name) + '</div></div></div>';
 
+    var pend = Store.pendingRequests ? Store.pendingRequests().length : 0;
+    if (Store.isAdmin(u) && pend) {
+      out += '<a class="card" href="#/requests" style="display:block;margin-bottom:12px"><div class="row" style="border-top:0">' +
+        '<div class="grow"><div class="t1">طلبات مستنية موافقتك</div><div class="t2">اضغط تشوفها وتوافق أو ترفض</div></div>' +
+        '<div class="end"><span class="chip warn">' + pend + '</span></div></div></a>';
+    }
+
     out += '<div class="hero"><div class="grow" style="flex:1">' +
       '<div class="label">مدفوع ' + d.month + '</div>' +
       '<div class="big num">' + UI.money(d.collected) + '<small>ج.م</small></div>' +
@@ -43,7 +50,7 @@
     if (!d.follow.length) out += '<div class="empty">كل الطلاب تمام</div>';
     d.follow.forEach(function (f) {
       out += '<div class="row" onclick="location.hash=\'#/student/' + f.code + '\'">' +
-        '<div class="grow"><div class="t1">' + f.name + '</div><div class="t2">' + f.detail + '</div></div>' +
+        '<div class="grow"><div class="t1">' + UI.esc(f.name) + '</div><div class="t2">' + UI.esc(f.detail) + '</div></div>' +
         '<div class="end"><span class="chip ' + (f.tone === 'red' ? 'no' : 'warn') + ' sm">' + f.kind + '</span></div></div>';
     });
     out += '</div>';
@@ -128,13 +135,19 @@
 
     out += '<div class="card"><div class="card-head"><h3>الفلوس</h3>' +
       '<a class="act" href="#/payments?code=' + s.code + '">كل المدفوعات</a></div>';
+    if (m.pkgLeft !== null && m.pkgLeft !== undefined) {
+      out += '<div class="row"><span class="dot"></span><div class="grow"><div class="t1">باكدج حصص</div>' +
+        '<div class="t2">باقي ' + m.pkgLeft + ' حصة من ' + m.pkgTotal + '</div></div>' +
+        '<div class="end"><span class="chip on sm">باكدج</span></div></div>';
+    }
     if (!m.rows.length) out += '<div class="empty">مفيش دفعات</div>';
     else {
-      var p = m.rows[m.rows.length - 1];
-      out += '<div class="row"><span class="dot"></span><div class="grow"><div class="t1">' + p.month +
-        ' · ' + (p.method || 'كاش') + '</div><div class="t2">مدفوع ' + UI.money(p.amount) + ' ج.م · متبقي ' +
+      var p = m.rows[0];
+      out += '<div class="row"><span class="dot"></span><div class="grow"><div class="t1">' + UI.esc(p.month) +
+        ' · ' + UI.esc(p.method || 'كاش') + '</div><div class="t2">مدفوع ' + UI.money(p.amount) + ' ج.م · متبقي ' +
         UI.money(m.open) + '</div></div><div class="end"><span class="chip ok sm">مدفوع</span></div></div>';
     }
+    if (m.perSession) out += '<div class="note">الحساب بالحصة: ' + UI.money(m.unit) + ' ج.م × ' + m.attended + ' حصة = ' + UI.money(m.due) + ' ج.م</div>';
     out += '</div>';
 
     out += '<div class="card"><div class="card-head"><h3>الغياب والتعويض</h3>' +
@@ -169,7 +182,14 @@
       groups.map(function (g) { return '<option ' + (g.name === s.group ? 'selected' : '') + '>' + UI.esc(g.name) + '</option>'; }).join('') +
       '</select></label>' +
       '<label class="field"><span>الصف</span><input class="input" id="e_grade" value="' + esc(s.grade) + '"></label>' +
-      '<button class="btn primary" onclick="Screens.saveEditStudent(\'' + s.code + '\')">حفظ التعديل</button></div>';
+      '<label class="field"><span>نظام الدفع</span><select class="input" id="e_pay">' +
+      '<option value="monthly" ' + (s.paySystem === 'session' ? '' : 'selected') + '>شهري</option>' +
+      '<option value="session" ' + (s.paySystem === 'session' ? 'selected' : '') + '>بالحصة</option></select></label>' +
+      '<label class="field"><span>سعر خاص (اختياري)</span><input class="input" id="e_price" inputmode="numeric" value="' +
+      (s.customPrice === null || s.customPrice === undefined ? '' : s.customPrice) + '" placeholder="فاضية = السعر العام"></label>' +
+      '<button class="btn primary" onclick="Screens.saveEditStudent(\'' + s.code + '\')">حفظ التعديل</button>' +
+      (Store.isAdmin(Store.currentUser()) ? '' : '<div class="note">تعديل بيانات طالب موجود بيتبعت طلب للأدمن، ومش بيتنفّذ غير لما يوافق.</div>') +
+      '</div>';
   };
 
   S.saveEditStudent = function (code) {
@@ -182,10 +202,28 @@
     if (ph === null) return UI.toast('موبايل الطالب مش صح — 01 وبعده 8 أرقام، مثال 01012345678');
     var pa = egMobile(document.getElementById('e_parent').value);
     if (pa === null) return UI.toast('موبايل ولي الأمر مش صح — 01 وبعده 8 أرقام، مثال 01012345678');
-    Store.saveStudent({
-      id: s.id, code: s.code, name: name, phone: ph, parent: pa,
+    var pay = {
+      name: name, phone: ph, parent: pa,
       group: document.getElementById('e_group').value,
       grade: (document.getElementById('e_grade').value || '').trim(),
+      paySystem: (document.getElementById('e_pay') || {}).value || 'monthly',
+      customPrice: (document.getElementById('e_price') || {}).value || ''
+    };
+    if (!Store.isAdmin(Store.currentUser()) && Store.createRequest) {
+      var gid = (window.DB_LIVE && DB_LIVE.groupIds || {})[pay.group] || s.groupId;
+      Store.createRequest('edit', 'students', s.id, {
+        label: 'تعديل بيانات ' + pay.name,
+        changes: { name: pay.name, phone: pay.phone, parent_phone: pay.parent, grade: pay.grade, group_id: gid,
+          pay_system: pay.paySystem, custom_price: pay.customPrice === '' ? null : Number(pay.customPrice) }
+      }, '').then(function () {
+        UI.toast('اتبعث طلب تعديل للأدمن');
+        location.hash = '#/student/' + code;
+      }).catch(function (e) { UI.toast('مش عارفين نبعت الطلب: ' + (e && e.message ? e.message : '')); });
+      return;
+    }
+    Store.saveStudent({
+      id: s.id, code: s.code, name: pay.name, phone: pay.phone, parent: pay.parent,
+      group: pay.group, grade: pay.grade, paySystem: pay.paySystem, customPrice: pay.customPrice,
       joined: s.joined, status: s.status
     }).then(function () {
       UI.toast('اتحفظ التعديل');
@@ -194,6 +232,13 @@
   };
 
   S.delGrade = function (id, name) {
+    if (!Store.isAdmin(Store.currentUser()) && Store.createRequest) {
+      return UI.confirmSheet('طلب مسح الدرجة؟', 'هيبعت طلب للأدمن يمسح درجة ' + UI.esc(name) + '.', function () {
+        Store.createRequest('cancel', 'grades', id, { label: 'مسح درجة ' + name }, '')
+          .then(function () { UI.toast('اتبعث الطلب للأدمن'); })
+          .catch(function (e) { UI.toast('مش عارفين: ' + (e && e.message ? e.message : '')); });
+      });
+    }
     UI.confirmSheet('مسح الدرجة؟', 'هتتشال درجة ' + UI.esc(name) + ' والمتوسط يتحدث لوحده.', function () {
       Store.deleteGrade(id).then(function () { UI.toast('اتمسحت الدرجة'); })
         .catch(function (e) { UI.toast('مش عارفين نمسح: ' + (e && e.message ? e.message : '')); });
@@ -210,6 +255,9 @@
       '<label class="field"><span>المجموعة</span><select class="input" id="f_group">' +
       groups.map(function (g) { return '<option>' + UI.esc(g.name) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>الصف</span><input class="input" id="f_grade" value="تالته ثانوي"></label>' +
+      '<label class="field"><span>نظام الدفع</span><select class="input" id="f_pay">' +
+      '<option value="monthly">شهري</option><option value="session">بالحصة</option></select></label>' +
+      '<label class="field"><span>سعر خاص (اختياري)</span><input class="input" id="f_price" inputmode="numeric" placeholder="فاضية = السعر العام"></label>' +
       '<button class="btn primary" onclick="Screens.saveNewStudent()">حفظ الطالب</button></div>';
   };
 
@@ -237,6 +285,8 @@
       parent: pa,
       group: document.getElementById('f_group').value,
       grade: (document.getElementById('f_grade').value || '').trim(),
+      paySystem: (document.getElementById('f_pay') || {}).value || 'monthly',
+      customPrice: (document.getElementById('f_price') || {}).value || '',
       joined: UI.todayISO(), status: 'منتظم'
     }).then(function () {
       UI.toast('اتحفظ الطالب');
