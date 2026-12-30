@@ -58,14 +58,15 @@
       '.pinfo{min-width:0}.pname{font-size:12.5px;font-weight:700;line-height:1.3;margin-bottom:3px}' +
       '.pcode{font-size:11px;color:var(--honey);font-weight:700}.pgroup{font-size:10px;color:var(--muted);margin-top:2px}' +
       '@media print{' +
+      '  @page{size:A4;margin:10mm}' +
       '  body{background:#fff!important;color:#000!important}' +
       '  .tabbar,.btn,.btn-row,.page-sub,.chips,.note,.banner,.back,#mode{display:none!important}' +
       '  .app{max-width:none;padding:0}' +
       '  .page-title{color:#000;font-size:16px;margin:0 0 8px}' +
       '  .cardsheet{grid-template-columns:repeat(2,1fr);gap:6mm}' +
-      '  .pcard{border:1px dashed #999;background:#fff;color:#000;break-inside:avoid;padding:3mm}' +
-      '  .pname{color:#000}.pcode{color:#000}.pgroup{color:#444}' +
-      '  .pqr{padding:0}' +
+      '  .pcard{border:1px dashed #999;background:#fff;color:#000;break-inside:avoid;padding:3mm;height:36mm}' +
+      '  .pname{color:#000;font-size:11pt}.pcode{color:#000;font-size:9pt}.pgroup{color:#444;font-size:8pt}' +
+      '  .pqr{padding:0;width:26mm;height:26mm}' +
       '}';
     document.head.appendChild(css);
   })();
