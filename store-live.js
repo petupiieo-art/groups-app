@@ -6,7 +6,7 @@
   if (!window.SB || !SB.isLive()) return;
 
   var DB = {
-    students: [], groups: [], attendance: [], grades: [], payments: [], dues: [], requests: [],
+    students: [], groups: [], attendance: [], grades: [], payments: [], dues: [], requests: [], sessions: [],
     users: [], settings: {}, log: [], session: null, loaded: false
   };
   var MAP = {}; // code -> student id, group name -> id
@@ -46,7 +46,8 @@
       want('log') ? SB.select('audit_log', 'select=*&order=at.desc&limit=60') : null,
       want('exams') ? SB.select('exams', 'select=*,exam_groups(group_id),grades(student_id)&order=exam_date.desc') : null,
       want('requests') ? SB.select('requests', 'select=*&order=created_at.desc&limit=100') : null,
-      want('dues') ? SB.select('dues', 'select=*') : null
+      want('dues') ? SB.select('dues', 'select=*') : null,
+      want('sessions') ? SB.select('sessions', 'select=id,group_id,session_date&order=session_date') : null
     ]);
 
     if (want('groups')) DB.groups = (res[0] || []).map(function (g) {
@@ -113,6 +114,7 @@
       return { id: d.id, student_id: d.student_id, period: d.period, kind: d.kind, amount: num(d.amount), sessions_total: d.sessions_total, sessions_used: d.sessions_used };
     });
 
+    if (want('sessions')) DB.sessions = (res[11] || []).map(function (x) { return { id: x.id, group_id: x.group_id, date: x.session_date }; });
     if (want('log')) DB.log = (res[7] || []).map(function (l) { return { id: l.id, at: l.at || '', by: l.actor_email || '', email: l.actor_email, action: l.action, detail: l.detail || '' }; });
     DB.loaded = true;
     buildMaps();
@@ -157,17 +159,37 @@
       return String(a.code) === String(code) && a.status === 'حاضر' && String(a.date || '').slice(0, 7) === mk;
     }).length;
   }
+  // الشهر عند المجموعة = 4 حصص. الباكدج بيغطي دورة المجموعة الحالية، والحصص الباقية بتخلص بنهايتها.
+  function groupCycle(groupId) {
+    var dates = (DB.sessions || []).filter(function (x) { return String(x.group_id) === String(groupId); })
+      .map(function (x) { return x.date; }).sort();
+    if (!dates.length) { var t = UI.todayISO(); return { start: t, end: t, dates: [] }; }
+    var idx = Math.floor((dates.length - 1) / 4) * 4;
+    return { start: dates[idx], end: dates[idx + 3] || dates[idx], dates: dates.slice(idx, idx + 4) };
+  }
+  function cycleKey(groupId, start) { return 'cyc:' + String(groupId) + ':' + String(start); }
+  function usedInCycle(s, groupId, start, end) {
+    var present = (DB.attendance || []).filter(function (a) {
+      return String(a.code) === String(s.code) && a.status === 'حاضر' && a.date >= start && a.date <= end && a.group === s.group;
+    }).length;
+    var mk = (DB.grades || []).filter(function (g) {
+      return String(g.code) === String(s.code) && g.kind === 'makeup' && g.date >= start && g.date <= end;
+    }).length;
+    return present + mk;
+  }
   function duesFor(s) {
-    var mk = monthKey();
+    var cyc = groupCycle(s.groupId);
+    var key = cycleKey(s.groupId, cyc.start);
     var rows = (DB.dues || []).filter(function (d) { return String(d.student_id) === String(s.id); });
-    var monthly = rows.filter(function (d) { return d.kind === 'monthly' && d.period === mk; })[0] || null;
-    var pkg = rows.filter(function (d) { return d.kind === 'package' && (num(d.sessions_total) - num(d.sessions_used)) > 0; })[0] || null;
+    var pkg = rows.filter(function (d) { return d.kind === 'package' && d.period === key; })[0] || null;
+    var expired = !pkg && rows.filter(function (d) { return d.kind === 'package'; }).length > 0;
+    var used = pkg ? Math.min(num(pkg.sessions_total), usedInCycle(s, s.groupId, cyc.start, cyc.end)) : 0;
     var perSession = s.paySystem === 'session';
     var unit = (s.customPrice !== null && s.customPrice !== undefined && s.customPrice > 0)
       ? num(s.customPrice) : (perSession ? num(DB.settings.sessionPrice) : num(DB.settings.monthPrice));
     var attended = monthAttended(s.code);
-    var amount = monthly ? num(monthly.amount) : (perSession ? unit * attended : unit);
-    return { monthly: monthly, pkg: pkg, perSession: perSession, unit: unit, amount: amount, attended: attended };
+    var amount = pkg ? num(pkg.amount) : (perSession ? unit * attended : unit);
+    return { pkg: pkg, expired: expired, cycle: cyc, used: used, perSession: perSession, unit: unit, amount: amount, attended: attended };
   }
 
   async function applyRequest(r) {
@@ -234,7 +256,7 @@
       var paid = p.reduce(function (t, x) { return t + num(x.amount); }, 0);
       var dd = duesFor(s);
       var due = dd.amount;
-      var pkgLeft = dd.pkg ? Math.max(0, num(dd.pkg.sessions_total) - num(dd.pkg.sessions_used)) : null;
+      var pkgLeft = dd.pkg ? Math.max(0, num(dd.pkg.sessions_total) - dd.used) : null;
       var pkgTotal = dd.pkg ? num(dd.pkg.sessions_total) : null;
       var openAmt = pkgLeft !== null ? 0 : Math.max(0, due - paid);
       var g = DB.grades.filter(function (x) { return String(x.code) === String(code); });
@@ -249,7 +271,8 @@
         student: s,
         stats: { present: present, absent: absent, excused: excused, makeups: makeups, openAbsences: openAbsences, total: total, pct: total ? Math.round((present / total) * 100) : null, rows: a },
         money: { paid: paid, rows: p, due: due, open: openAmt, monthsPaid: {},
-          pkgLeft: pkgLeft, pkgTotal: pkgTotal, perSession: dd.perSession, unit: dd.unit, attended: dd.attended },
+          pkgLeft: pkgLeft, pkgTotal: pkgTotal, pkgExpired: dd.expired, cycleStart: dd.cycle.start, cycleEnd: dd.cycle.end,
+          perSession: dd.perSession, unit: dd.unit, attended: dd.attended },
         grades: { sessions: sessions, full: full, avg: avg, pct: avg === null ? null : Math.round((avg / (sessions[0] ? sessions[0].max : 20)) * 100) }
       };
     },
@@ -315,7 +338,7 @@
         .map(function (st) { return st.id; });
       for (var j = 0; j < pkgIds.length; j++) { try { await SB.rpc('sync_package_usage', { p_student: pkgIds[j] }); } catch (e) {} }
       logWrite('حفظ حضور', group + ' — ' + body.length + ' طالب' + (clears.length ? ' · مسح ' + clears.length : ''));
-      await refresh(['attendance', 'dues', 'log']);
+      await refresh(['attendance', 'dues', 'sessions', 'log']);
       return true;
     },
 
@@ -550,7 +573,8 @@
       var total = num(sessions) > 0 ? num(sessions) : 4;
       var amt = num(amount);
       if (!amt) throw new Error('اكتب سعر الباكدج');
-      var period = monthKey();
+      var cyc = groupCycle(s.groupId);
+      var period = cycleKey(s.groupId, cyc.start);
       var rows = await SB.insert('dues?on_conflict=student_id,period,kind', [{ student_id: s.id, period: period, kind: 'package', amount: amt, sessions_total: total, sessions_used: 0 }]);
       var dueId = rows && rows[0] ? rows[0].id : null;
       await SB.insert('payments', [{ student_id: s.id, due_id: dueId, amount: amt, paid_on: UI.todayISO(), method: method || 'كاش', receipt_no: receipt || null, note: 'باكدج ' + total + ' حصص' }]);
