@@ -79,6 +79,19 @@
     return data;
   }
 
+  async function rpc(fn, args) {
+    await ensure();
+    var res = await fetch(URL + '/rest/v1/rpc/' + fn, { method: 'POST', headers: authHeaders(), body: JSON.stringify(args || {}) });
+    var text = await res.text();
+    var data = null;
+    try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+    if (!res.ok) {
+      var msg = (data && (data.message || data.hint || data.details)) || ('HTTP ' + res.status);
+      var err = new Error(msg); err.status = res.status; throw err;
+    }
+    return data;
+  }
+
   function select(table, qs) { return rest('/' + table + (qs ? '?' + qs : '')); }
   function insert(table, rows) {
     var merge = String(table).indexOf('on_conflict=') !== -1;
@@ -112,6 +125,6 @@
     user: function () { return session && session.user; },
     signIn: signIn,
     signOut: function () { session = null; save(null); },
-    select: select, insert: insert, update: update, remove: remove, callFunction: callFunction
+    select: select, insert: insert, update: update, remove: remove, rpc: rpc, callFunction: callFunction
   };
 })();
