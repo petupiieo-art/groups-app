@@ -96,6 +96,12 @@
     return true;
   }
 
+  // بعد أي كتابة: نعيد التحميل ونعيد رسم الشاشة، عشان اللي على الشاشة يطابق اللي اتحفظ.
+  async function refresh() {
+    await load();
+    try { if (window.App && App.render) App.render(); } catch (e) {}
+  }
+
   async function sessionUpsert(groupName, date) {
     var gid = DB.groupIds[groupName];
     if (!gid) throw new Error('مفيش مجموعة بالاسم ده');
@@ -218,7 +224,7 @@
       });
       if (body.length) await SB.insert('attendance?on_conflict=session_id,student_id', body);
       await logWrite('حفظ حضور', group + ' — ' + body.length + ' طالب');
-      await load();
+      await refresh();
       return true;
     },
 
@@ -228,7 +234,7 @@
       var ex = await SB.insert('exams', [{ kind: kind === 'full' ? 'comprehensive' : kind === 'makeup' ? 'makeup' : 'session', title: exam || '', exam_date: date, group_id: s.groupId, max_score: num(max || 20) }]);
       await SB.insert('grades?on_conflict=exam_id,student_id', [{ exam_id: ex[0].id, student_id: s.id, score: num(score) }]);
       await logWrite('تسجيل درجة', s.name + ' — ' + score + '/' + (max || 20));
-      await load();
+      await refresh();
       return true;
     },
 
@@ -237,7 +243,7 @@
       if (!s) return false;
       await SB.insert('payments', [{ student_id: s.id, amount: num(amount), paid_on: UI.todayISO(), method: method || 'كاش', note: note || '' }]);
       await logWrite('تسجيل دفعة', s.name + ' — ' + amount + ' ج.م');
-      await load();
+      await refresh();
       return true;
     },
 
@@ -246,7 +252,7 @@
       if (s.id) await SB.update('students', 'id=eq.' + s.id, { name: s.name, phone: s.phone, parent_phone: s.parent, grade: s.grade, group_id: gid });
       else await SB.insert('students', [{ code: s.code, name: s.name, phone: s.phone, parent_phone: s.parent, grade: s.grade, group_id: gid, joined_on: s.joined }]);
       await logWrite('حفظ طالب', s.name);
-      await load();
+      await refresh();
       return true;
     },
 
@@ -267,14 +273,14 @@
         if (gs.length) await SB.insert('staff_groups', gs.map(function (id) { return { staff_id: staffId, group_id: id }; }));
       }
       await logWrite('تعديل صلاحيات', u.name);
-      await load();
+      await refresh();
       return true;
     },
 
     removeUser: async function (email) {
       var row = DB.users.filter(function (x) { return x.email === email; })[0];
       if (row) await SB.remove('staff', 'id=eq.' + row.id);
-      await load();
+      await refresh();
       return true;
     },
 
@@ -333,7 +339,7 @@
       var gs = (e.groups || []).map(function (n) { return DB.groupIds[n]; }).filter(Boolean);
       if (gs.length) await SB.insert('exam_groups', gs.map(function (id) { return { exam_id: examId, group_id: id }; }));
       await logWrite('إضافة امتحان', e.title + ' — ' + (e.groups || []).join('، '));
-      await load();
+      await refresh();
       return examId;
     },
 
@@ -355,7 +361,7 @@
       if (score !== null && score !== undefined && score !== '') {
         await SB.insert('grades', [{ exam_id: examId, student_id: s.id, score: num(score) }]);
       }
-      await load();
+      await refresh();
       return true;
     },
 
