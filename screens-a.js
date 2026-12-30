@@ -32,7 +32,7 @@
     } else {
       d.todaySessions.forEach(function (s) {
         out += '<div class="row"><span class="dot ' + (s.done ? '' : 'amber') + '"></span>' +
-          '<div class="grow"><div class="t1">' + UI.esc(s.group) + '</div><div class="t2">' + s.time + ' · ' + UI.esc(s.place) + '</div></div>' +
+          '<div class="grow"><div class="t1">' + UI.esc(s.group) + '</div><div class="t2">' + UI.time12(s.time) + ' · ' + UI.esc(s.place) + '</div></div>' +
           '<div class="end">' + (s.done ? '<span class="chip ok sm">اتسجلت</span>'
             : '<a class="chip on sm" href="#/attendance?group=' + encodeURIComponent(s.group) + '">سجّل</a>') + '</div></div>';
       });
@@ -67,7 +67,7 @@
       (group ? ' في ' + group : '') + '</div>';
     out += '<div class="search">' + I('search') +
       '<input id="q" placeholder="دوّر بالاسم أو الكود أو الموبايل" value="' + q.replace(/"/g, '&quot;') + '"></div>';
-    out += '<div class="chips" style="margin-bottom:12px">' +
+    out += '<div class="chips scroll" style="margin-bottom:12px">' +
       '<a class="chip ' + (group ? 'off' : 'on') + '" href="#/students">الكل</a>' +
       groups.map(function (g) {
         return '<a class="chip ' + (group === g.name ? 'on' : '') + '" href="#/students?group=' +

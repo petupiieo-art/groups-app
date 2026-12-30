@@ -98,7 +98,7 @@
         details: e.details || '', groups: names, graded: (e.grades || []).length };
     });
 
-    if (want('log')) DB.log = (res[7] || []).map(function (l) { return { id: l.id, at: (l.at || '').slice(0, 16).replace('T', ' '), by: l.actor_email || '', email: l.actor_email, action: l.action, detail: l.detail || '' }; });
+    if (want('log')) DB.log = (res[7] || []).map(function (l) { return { id: l.id, at: l.at || '', by: l.actor_email || '', email: l.actor_email, action: l.action, detail: l.detail || '' }; });
     DB.loaded = true;
     buildMaps();
     return true;

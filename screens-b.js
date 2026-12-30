@@ -285,7 +285,7 @@
       var ss = Store.students('', g.name);
       var att = Store.dashboard().perGroup.filter(function (x) { return x.name === g.name; })[0] || {};
       out += '<div class="card"><div class="card-head"><h3>' + UI.esc(g.name) + '</h3><span class="badge">' + ss.length + ' طالب</span></div>' +
-        '<div class="kv"><span class="muted">الميعاد</span><b>' + UI.esc(g.day) + ' · ' + g.time + '</b></div>' +
+        '<div class="kv"><span class="muted">الميعاد</span><b>' + UI.esc(g.day) + ' · ' + UI.time12(g.time) + '</b></div>' +
         '<div class="kv"><span class="muted">المكان</span><b>' + UI.esc(g.place) + '</b></div>' +
         '<div class="kv"><span class="muted">الحضور</span><b>' + (att.pct === null || att.pct === undefined ? '—' : att.pct + '%') + '</b></div>' +
         '<div class="btn-row"><a class="btn ghost sm" href="#/attendance?group=' + encodeURIComponent(g.name) + '">حضور النهارده</a>' +
@@ -321,7 +321,7 @@
     rows.slice(0, 40).forEach(function (r) {
       out += '<div class="li" style="cursor:default"><div class="code">' + UI.esc(UI.initials(r.by)) + '</div>' +
         '<div class="nm"><b>' + UI.esc(r.action) + '</b><small>' + UI.esc(r.detail || '') + '</small></div>' +
-        '<div class="end t2">' + UI.esc(r.by) + '<br>' + r.at + '</div></div>';
+        '<div class="end t2">' + UI.esc(r.by) + '<br>' + UI.dateTime(r.at) + '</div></div>';
     });
     out += '</div>';
     return out;

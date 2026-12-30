@@ -65,17 +65,29 @@
     var d = new Date(iso + 'T12:00:00');
     return isNaN(d) ? '' : DAYS[d.getDay()];
   }
-  function fullDate(iso) {
+  function fullDate(iso) { return niceDate(iso); }
+  function niceDate(iso) {
     if (!iso) return '';
     var p = String(iso).split('-');
     if (p.length < 3) return iso;
     return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1] + ' ' + p[0];
   }
-  function niceDate(iso) {
-    if (!iso) return '';
-    var p = String(iso).split('-');
-    if (p.length < 3) return iso;
-    return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1];
+  function time12(t) {
+    if (!t) return '';
+    var p = String(t).split(':');
+    var h = Number(p[0]);
+    if (isNaN(h)) return String(t);
+    var m = (p[1] || '00').slice(0, 2);
+    var ap = h < 12 ? 'ص' : 'م';
+    var hh = h % 12; if (hh === 0) hh = 12;
+    return hh + ':' + m + ' ' + ap;
+  }
+  function dateTime(v) {
+    if (!v) return '';
+    var d = new Date(v);
+    if (isNaN(d)) return String(v);
+    var iso = d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2);
+    return niceDate(iso) + ' · ' + time12(('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2));
   }
   function todayISO() {
     var d = new Date();
@@ -132,7 +144,7 @@
   }
 
   window.UI = {
-    icon: icon, ring: ring, money: money, esc: esc, initials: initials, dayName: dayName, niceDate: niceDate, fullDate: fullDate,
+    icon: icon, ring: ring, money: money, esc: esc, initials: initials, dayName: dayName, niceDate: niceDate, fullDate: fullDate, time12: time12, dateTime: dateTime,
     todayISO: todayISO, toast: toast, sheet: sheet, closeSheet: closeSheet, confirmSheet: confirmSheet, statusChip: statusChip,
     DAYS: DAYS, MONTHS: MONTHS
   };

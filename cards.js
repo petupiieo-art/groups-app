@@ -20,7 +20,7 @@
     var list = group === '*' ? Store.students('', '') : (group ? Store.students('', group) : []);
     var out = '<div class="page-title">طباعة كروت الطلاب</div><div class="page-sub">كل كارت فيه اسم الطالب وكوده والـQR</div>';
 
-    out += '<div class="chips" style="margin-bottom:12px">' +
+    out += '<div class="chips scroll" style="margin-bottom:12px">' +
       '<a class="chip ' + (group === '*' ? 'on' : '') + '" href="#/cards?group=*">الكل</a>' + groups.map(function (g) {
       return '<a class="chip ' + (g.name === group ? 'on' : '') + '" href="#/cards?group=' + encodeURIComponent(g.name) + '">' + UI.esc(g.name) + '</a>';
     }).join('') + '</div>';
