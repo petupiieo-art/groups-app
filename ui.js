@@ -92,6 +92,14 @@
     sh.classList.add('on');
     mask.onclick = closeSheet;
   }
+  function confirmSheet(title, text, onYes) {
+    sheet('<h3>' + title + '</h3><div class="muted small" style="margin:6px 0 14px">' + text + '</div>' +
+      '<div class="grid2"><button class="btn ghost" onclick="UI.closeSheet()">رجوع</button>' +
+      '<button class="btn primary" id="cf_yes" style="background:var(--red);border-color:transparent;color:#fff">امسح</button></div>');
+    var b = document.getElementById('cf_yes');
+    if (b) b.onclick = function () { closeSheet(); onYes(); };
+  }
+
   function closeSheet() {
     var mask = document.querySelector('.mask');
     var sh = document.querySelector('.sheet');
@@ -108,7 +116,7 @@
 
   window.UI = {
     icon: icon, ring: ring, money: money, initials: initials, dayName: dayName, niceDate: niceDate,
-    todayISO: todayISO, toast: toast, sheet: sheet, closeSheet: closeSheet, statusChip: statusChip,
+    todayISO: todayISO, toast: toast, sheet: sheet, closeSheet: closeSheet, confirmSheet: confirmSheet, statusChip: statusChip,
     DAYS: DAYS, MONTHS: MONTHS
   };
 })();
