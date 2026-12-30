@@ -141,8 +141,12 @@
       '<a class="act" href="#/payments?code=' + s.code + '">كل المدفوعات</a></div>';
     if (m.pkgLeft !== null && m.pkgLeft !== undefined) {
       out += '<div class="row"><span class="dot"></span><div class="grow"><div class="t1">باكدج حصص</div>' +
-        '<div class="t2">باقي ' + m.pkgLeft + ' حصة من ' + m.pkgTotal + '</div></div>' +
-        '<div class="end"><span class="chip on sm">باكدج</span></div></div>';
+        '<div class="t2">باقي ' + m.pkgLeft + ' حصة من ' + m.pkgTotal + ' · دورة ' + UI.niceDate(m.cycleStart) + '</div></div>' +
+        '<div class="end"><span class="chip ' + (m.pkgLeft ? 'on' : 'no') + ' sm">' + (m.pkgLeft ? 'باكدج' : 'خلص') + '</span></div></div>';
+    } else if (m.pkgExpired) {
+      out += '<div class="row"><span class="dot grey"></span><div class="grow"><div class="t1">الباكدج خلص</div>' +
+        '<div class="t2">خلصت الأربع حصص بتاعة الدورة · محتاج باكدج جديد</div></div>' +
+        '<div class="end"><span class="chip off sm">منتهي</span></div></div>';
     }
     if (!m.rows.length) out += '<div class="empty">مفيش دفعات</div>';
     else {
