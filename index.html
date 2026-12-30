@@ -24,18 +24,21 @@
 
   <div class="card">
     <div class="card-head" style="margin-bottom:8px"><h3>الدخول</h3></div>
-    <div class="muted small" style="margin-bottom:14px">بإيميل Google اللي مسجل عند الأدمن. مفيش باسورد.</div>
-    <div id="gsi" style="display:flex;justify-content:center;margin-bottom:10px"></div>
-    <div id="state" class="small" style="text-align:center;min-height:20px;color:var(--muted)"></div>
-    <div id="demo" style="margin-top:14px"></div>
+    <div class="muted small" style="margin-bottom:14px">بالإيميل والباسورد اللي الأدمن عملهولك.</div>
+    <form id="loginform">
+      <label class="field"><span>الإيميل</span><input class="input" id="email" type="email" autocomplete="username" inputmode="email"></label>
+      <label class="field"><span>الباسورد</span><input class="input" id="password" type="password" autocomplete="current-password"></label>
+      <button class="btn primary" id="enter" type="submit">دخول</button>
+    </form>
+    <div id="state" class="small" style="text-align:center;min-height:20px;color:var(--muted);margin-top:8px"></div>
   </div>
 
-  <div class="note">مفيش حساب لولي الأمر ولا للطالب. الأدمن والمساعدين بس اللي بيدخلوا.</div>
+  <div class="note">مفيش حساب لولي الأمر ولا للطالب، ومفيش تسجيل حساب من هنا. الأدمن هو اللي بيعمل حسابات المساعدين.</div>
   <div class="tiny dim" style="text-align:center;margin-top:14px">نسخة تجريبية — البيانات محفوظة في المتصفح لحد ما تتحدد قاعدة البيانات.</div>
 </div>
 
-<script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="config.js"></script>
+<script src="sb.js"></script>
 <script src="ui.js"></script>
 <script src="store.js"></script>
 <script src="login.js"></script>

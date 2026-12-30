@@ -148,14 +148,31 @@
     },
 
     boot: function () {
-      var u = Store.currentUser();
-      if (!u) { location.replace('index.html'); return; }
-      // شريط النسخة التجريبية
-      var host = document.getElementById('mode');
-      if (host && (!CONFIG.API_URL || CONFIG.MODE === 'demo')) {
-        host.innerHTML = '<div class="banner"><b>نسخة تجريبية.</b> الشاشات شغالة والبيانات تجريبية في المتصفح — قاعدة البيانات لسه بتتحدد.</div>';
+      var live = window.SB && SB.isLive();
+      if (!live) {
+        if (!Store.currentUser()) { location.replace('index.html'); return; }
+        var host0 = document.getElementById('mode');
+        if (host0) host0.innerHTML = '<div class="banner"><b>نسخة تجريبية.</b> البيانات تجريبية في المتصفح — قاعدة البيانات مش موصولة.</div>';
+        App.render();
+        return;
       }
-      App.render();
+      if (!SB.session()) { location.replace('index.html'); return; }
+      var view = document.getElementById('view');
+      if (view) view.innerHTML = '<div class="empty">بيجيب البيانات…</div>';
+      Store.load().then(function () {
+        if (!Store.currentUser()) {
+          // حساب مسجل في الدخول بس مش مضاف في البرنامج
+          view.innerHTML = '<div class="card"><div class="card-head"><h3>الحساب ده مش مضاف في البرنامج</h3></div>' +
+            '<div class="muted small">كلّم الأدمن يضيفك من «الموظفين والصلاحيات».</div></div>' +
+            '<button class="btn ghost" onclick="App.logout()">خروج</button>';
+          return;
+        }
+        App.render();
+      }).catch(function (err) {
+        view.innerHTML = '<div class="card"><div class="card-head"><h3>مش قادرين نجيب البيانات</h3></div>' +
+          '<div class="muted small">' + (err && err.message ? err.message : '') + '</div></div>' +
+          '<button class="btn ghost" onclick="App.logout()">خروج</button>';
+      });
     }
   };
 

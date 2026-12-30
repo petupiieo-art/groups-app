@@ -8,8 +8,12 @@ window.CONFIG = {
   // على البيانات التجريبية اللي في المتصفح، ومكتوب فوق إنها تجريبية.
   API_URL: '',
 
+  // سوبابيز: عنوان المشروع ومفتاح anon (مفتاح عام، بيتحط في الصفحة عادي — الحماية في RLS)
+  SUPABASE_URL: 'https://mhgumnjoyvdcjiziislc.supabase.co',
+  SUPABASE_ANON_KEY: 'sb_publishable_MZCZtU9hGmk7gail4iMFNQ_LfT1ch3z',
+
   APP_NAME: 'برنامج المجموعات',
   APP_PAGE: 'app.html',
   SIGNIN_PAGE: 'index.html',
-  MODE: 'demo' // demo | live — بيتحدد لوحده من وجود API_URL
+  MODE: 'live' // demo | live — بيتحدد لوحده من وجود API_URL
 };

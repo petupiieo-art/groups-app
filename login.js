@@ -1,6 +1,5 @@
-/* login.js — الدخول بإيميل Google.
-   دلوقتي: بنقرا الإيميل من التوكن في المتصفح ونطابقه على مستخدمين البرنامج.
-   لما تتحدد طبقة التخزين: نفس التوكن بيتبعت للسيرفر وهو اللي بيأكد الهوية والدور. */
+/* login.js — دخول بإيميل وباسورد على قاعدة البيانات (سوبابيز).
+   مفيش تسجيل حساب من هنا: الأدمن هو اللي بيعمل حساب كل مساعد من جوه البرنامج. */
 (function () {
   'use strict';
 
@@ -11,81 +10,48 @@
     el.style.color = isErr ? 'var(--red)' : 'var(--muted)';
   }
 
-  function decodeJwt(token) {
+  function errText(code) {
+    var c = String(code || '');
+    if (/invalid login credentials/i.test(c)) return 'الإيميل أو الباسورد غلط.';
+    if (/email not confirmed/i.test(c)) return 'الحساب لسه مش متأكد. كلّم الأدمن.';
+    if (/no session|no_session/i.test(c)) return 'محتاج تدخل تاني.';
+    if (/failed to fetch|network/i.test(c)) return 'النت مش واصل. جرّب تاني.';
+    return 'مش عارفين ندخّلك دلوقتي. جرّب تاني.';
+  }
+
+  async function submit(e) {
+    if (e) e.preventDefault();
+    var email = (document.getElementById('email').value || '').trim();
+    var pass = document.getElementById('password').value || '';
+    if (!email || !pass) return state('اكتب الإيميل والباسورد.', true);
+    var btn = document.getElementById('enter');
+    btn.disabled = true;
+    state('بندخلك…');
     try {
-      var part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-      var json = decodeURIComponent(atob(part).split('').map(function (c) {
-        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
-      }).join(''));
-      return JSON.parse(json);
-    } catch (e) { return null; }
-  }
-
-  function enter(email, name) {
-    var users = Store.users();
-    var u = users.filter(function (x) { return String(x.email).toLowerCase() === String(email).toLowerCase(); })[0];
-    if (!u) {
-      state('الإيميل ده مش مسجل في البرنامج. كلّم الأدمن يضيفك.', true);
-      return;
+      await SB.signIn(email, pass);
+      location.replace('app.html');
+    } catch (err) {
+      state(errText(err && (err.code || err.message)), true);
+      btn.disabled = false;
     }
-    Store.setSession({ email: u.email, name: u.name, token: Store._token || '', at: Date.now() });
-    location.replace('app.html');
-  }
-
-  function renderButton() {
-    var host = document.getElementById('gsi');
-    if (!host) return;
-    if (!window.google || !window.google.accounts || !window.google.accounts.id) {
-      state('تسجيل الدخول من Google مش محمّل. تقدر تجرب من تحت.');
-      demoButton();
-      return;
-    }
-    google.accounts.id.initialize({
-      client_id: CONFIG.GOOGLE_CLIENT_ID,
-      callback: function (r) {
-        var p = decodeJwt(r.credential);
-        if (!p) return state('مش عارفين نقرا حسابك. جرّب تاني.', true);
-        Store._token = r.credential;
-        state('بنتأكد من حسابك…');
-        enter(p.email, p.name);
-      },
-      auto_select: false,
-      cancel_on_tap_outside: true
-    });
-    google.accounts.id.renderButton(host, {
-      theme: 'filled_black', size: 'large', shape: 'pill', text: 'signin_with',
-      logo_alignment: 'center', locale: 'ar', width: 300
-    });
-    demoButton();
-  }
-
-  function demoButton() {
-    var host = document.getElementById('demo');
-    if (!host || host.dataset.done) return;
-    host.dataset.done = '1';
-    var users = Store.users();
-    host.innerHTML = '<div class="muted tiny" style="text-align:center;margin-bottom:8px">أو ادخل على النسخة التجريبية</div>' +
-      '<div class="chips" style="justify-content:center">' + users.map(function (u) {
-        return '<button class="chip ' + (u.role === 'ADMIN' ? 'on' : '') + '" data-e="' + u.email + '">' +
-          u.name + ' · ' + (u.role === 'ADMIN' ? 'أدمن' : 'مساعد') + '</button>';
-      }).join('') + '</div>';
-    Array.prototype.forEach.call(host.querySelectorAll('[data-e]'), function (b) {
-      b.onclick = function () {
-        var u = users.filter(function (x) { return x.email === b.dataset.e; })[0];
-        Store.setSession({ email: u.email, name: u.name, token: '', at: Date.now(), demo: true });
-        location.replace('app.html');
-      };
-    });
   }
 
   function boot() {
-    if (Store.currentUser()) { location.replace('app.html'); return; }
-    var tries = 0;
-    (function wait() {
-      if (window.google && window.google.accounts && window.google.accounts.id) return renderButton();
-      if (++tries > 40) { state('تعذّر تحميل دخول Google. جرّب تحديث الصفحة.'); return demoButton(); }
-      setTimeout(wait, 150);
-    })();
+    if (!SB.isLive()) {
+      state('الإعدادات لسه مش متوصلة بقاعدة البيانات. كلّم الأدمن.', true);
+      var f = document.getElementById('loginform');
+      if (f) f.classList.add('hide');
+      return;
+    }
+    if (SB.session()) {
+      // فيه جلسة محفوظة: بنتأكد منها قبل ما نعدي
+      SB.select('staff', 'select=id&limit=1').then(function () { location.replace('app.html'); })
+        .catch(function () { SB.signOut(); });
+    }
+    var form = document.getElementById('loginform');
+    if (form) form.addEventListener('submit', submit);
+    var em = document.getElementById('email');
+    if (em) em.focus();
   }
 
   document.addEventListener('DOMContentLoaded', boot);
