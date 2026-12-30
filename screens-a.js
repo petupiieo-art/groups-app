@@ -165,15 +165,27 @@
       '<button class="btn primary" onclick="Screens.saveNewStudent()">حفظ الطالب</button></div>';
   };
 
+  function egMobile(v) {
+    var d = String(v || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.indexOf('00') === 0) d = d.slice(2);
+    if (d.indexOf('20') === 0 && d.length > 11) d = d.slice(2);
+    if (d.length === 10 && d.charAt(0) === '1') d = '0' + d;
+    return /^01[0125]\d{8}$/.test(d) ? d : null;
+  }
   S.saveNewStudent = function () {
     var name = (document.getElementById('f_name').value || '').trim();
     if (!name) return UI.toast('اكتب اسم الطالب');
+    var ph = egMobile(document.getElementById('f_phone').value);
+    if (ph === null) return UI.toast('موبايل الطالب مش صح — 01 وبعده 8 أرقام، مثال 01012345678');
+    var pa = egMobile(document.getElementById('f_parent').value);
+    if (pa === null) return UI.toast('موبايل ولي الأمر مش صح — 01 وبعده 8 أرقام، مثال 01012345678');
     var max = 0;
     Store.students().forEach(function (s) { max = Math.max(max, Number(s.code) || 0); });
     Store.saveStudent({
       code: String(max + 1), name: name,
-      phone: (document.getElementById('f_phone').value || '').trim(),
-      parent: (document.getElementById('f_parent').value || '').trim(),
+      phone: ph,
+      parent: pa,
       group: document.getElementById('f_group').value,
       grade: (document.getElementById('f_grade').value || '').trim(),
       joined: UI.todayISO(), status: 'منتظم'
