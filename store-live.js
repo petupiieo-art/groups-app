@@ -79,7 +79,11 @@
         id: s.id, email: s.email, name: s.full_name, role: s.role === 'admin' ? 'ADMIN' : 'ASSISTANT',
         parts: (s.permissions || []).map(function (p) { return p.part; }),
         level: (s.permissions || [])[0] ? (s.permissions[0].level || 'view') : 'view',
-        scope: { type: (s.staff_groups || []).length ? 'groups' : 'all', groups: (s.staff_groups || []).map(function (g) { return (DB.groups.filter(function (x) { return x.id === g.group_id; })[0] || {}).name; }).filter(Boolean) },
+        scope: (function () {
+          var names = (s.staff_groups || []).map(function (g) { return (DB.groups.filter(function (x) { return x.id === g.group_id; })[0] || {}).name; }).filter(Boolean);
+          var all = DB.groups.length > 0 && names.length >= DB.groups.length;
+          return { type: all ? 'all' : (names.length ? 'groups' : 'none'), groups: names };
+        })(),
         active: s.active
       };
     });
@@ -305,8 +309,13 @@
       if (body.length) await SB.insert('attendance?on_conflict=session_id,student_id', body);
       var clears = rows.filter(function (r) { return r.id && !r.status; });
       for (var i = 0; i < clears.length; i++) await SB.remove('attendance', 'id=eq.' + clears[i].id);
+      // الباكدج: كل حصة حضور بتتخصم من حصص الشهر
+      var pkgIds = rows.map(function (r) { return DB.students.filter(function (x) { return String(x.code) === String(r.code); })[0]; })
+        .filter(function (st) { return st && st.paySystem === 'monthly'; })
+        .map(function (st) { return st.id; });
+      for (var j = 0; j < pkgIds.length; j++) { try { await SB.rpc('sync_package_usage', { p_student: pkgIds[j] }); } catch (e) {} }
       logWrite('حفظ حضور', group + ' — ' + body.length + ' طالب' + (clears.length ? ' · مسح ' + clears.length : ''));
-      await refresh(['attendance', 'log']);
+      await refresh(['attendance', 'dues', 'log']);
       return true;
     },
 
@@ -369,10 +378,10 @@
       await SB.remove('permissions', 'staff_id=eq.' + staffId);
       if ((u.parts || []).length) await SB.insert('permissions', u.parts.map(function (p) { return { staff_id: staffId, part: p, level: u.level || 'view' }; }));
       await SB.remove('staff_groups', 'staff_id=eq.' + staffId);
-      if (u.scope && u.scope.type === 'groups') {
-        var gs = (u.scope.groups || []).map(function (n) { return DB.groupIds[n]; }).filter(Boolean);
-        if (gs.length) await SB.insert('staff_groups', gs.map(function (id) { return { staff_id: staffId, group_id: id }; }));
-      }
+      // «كل المجموعات» بقت صفوف صريحة لكل مجموعة: صفر صفوف = مفيش صلاحية خالص
+      var scopeNames = (u.scope && u.scope.type === 'all') ? DB.groups.map(function (g) { return g.name; }) : ((u.scope && u.scope.groups) || []);
+      var gs = scopeNames.map(function (n) { return DB.groupIds[n]; }).filter(Boolean);
+      if (gs.length) await SB.insert('staff_groups', gs.map(function (id) { return { staff_id: staffId, group_id: id }; }));
       logWrite('تعديل صلاحيات', u.name);
       await refresh(['staff', 'log']);
       return true;
@@ -532,6 +541,22 @@
       await SB.update('requests', 'id=eq.' + req.id, { status: approve ? 'approved' : 'rejected', decided_by: (myUser() || {}).id || null, decided_at: new Date().toISOString() });
       await logWrite(approve ? 'موافقة على طلب' : 'رفض طلب', req.label || req.table);
       await refresh(['requests', 'payments', 'attendance', 'grades', 'students', 'log']);
+      return true;
+    },
+
+    sellPackage: async function (code, amount, sessions, method, receipt) {
+      var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
+      if (!s) throw new Error('مفيش طالب بالكود ده');
+      var total = num(sessions) > 0 ? num(sessions) : 4;
+      var amt = num(amount);
+      if (!amt) throw new Error('اكتب سعر الباكدج');
+      var period = monthKey();
+      var rows = await SB.insert('dues?on_conflict=student_id,period,kind', [{ student_id: s.id, period: period, kind: 'package', amount: amt, sessions_total: total, sessions_used: 0 }]);
+      var dueId = rows && rows[0] ? rows[0].id : null;
+      await SB.insert('payments', [{ student_id: s.id, due_id: dueId, amount: amt, paid_on: UI.todayISO(), method: method || 'كاش', receipt_no: receipt || null, note: 'باكدج ' + total + ' حصص' }]);
+      try { await SB.rpc('sync_package_usage', { p_student: s.id }); } catch (e) {}
+      logWrite('بيع باكدج', s.name + ' — ' + total + ' حصص · ' + amt + ' ج.م');
+      await refresh(['dues', 'payments', 'students', 'log']);
       return true;
     },
 
