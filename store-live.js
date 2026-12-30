@@ -249,9 +249,8 @@
       var rows = await SB.insert('payments', [{ student_id: s.id, amount: num(amount), paid_on: UI.todayISO(), method: method || 'كاش', note: note || '' }]);
       var p = (rows && rows[0]) || {};
       DB.payments.unshift({ id: p.id, date: p.paid_on || UI.todayISO(), code: String(s.code), name: s.name, group: s.group, month: 'ديسمبر', amount: num(amount), method: method || 'كاش', note: note || '', by: '' });
-      logWrite('تسجيل دفعة', s.name + ' — ' + amount + ' ج.م');
       try { if (window.App && App.render) App.render(); } catch (e) {}
-      load(['log']).catch(function () {});
+      logWrite('تسجيل دفعة', s.name + ' — ' + amount + ' ج.م').then(function () { return load(['log']); }).catch(function () {});
       return true;
     },
 
@@ -385,9 +384,9 @@
       if (!p) return false;
       await SB.remove('payments', 'id=eq.' + id);
       DB.payments = DB.payments.filter(function (x) { return String(x.id) !== String(id); });
-      logWrite('مسح دفعة', (p.name || '') + ' — ' + p.amount + ' ج.م');
+      await logWrite('مسح دفعة', (p.name || '') + ' — ' + p.amount + ' ج.م');
+      await load(['log']);
       try { if (window.App && App.render) App.render(); } catch (e) {}
-      load(['log']).catch(function () {});
       return true;
     },
 
@@ -395,7 +394,7 @@
       var g = DB.grades.filter(function (x) { return String(x.id) === String(id); })[0];
       if (!g) return false;
       await SB.remove('grades', 'id=eq.' + id);
-      logWrite('مسح درجة', (g.name || '') + ' — ' + g.score + '/' + g.max + (g.exam ? ' — ' + g.exam : ''));
+      await logWrite('مسح درجة', (g.name || '') + ' — ' + g.score + '/' + g.max + (g.exam ? ' — ' + g.exam : ''));
       await refresh(['grades', 'exams', 'log']);
       return true;
     },
@@ -404,7 +403,7 @@
       var a = DB.attendance.filter(function (x) { return String(x.id) === String(id); })[0];
       if (!a) return false;
       await SB.remove('attendance', 'id=eq.' + id);
-      logWrite('مسح حضور', (a.name || '') + ' — ' + a.date + ' (' + a.status + ')');
+      await logWrite('مسح حضور', (a.name || '') + ' — ' + a.date + ' (' + a.status + ')');
       await refresh(['attendance', 'log']);
       return true;
     },
@@ -416,7 +415,6 @@
       DB.settings.sessionPrice = num(patch.sessionPrice != null ? patch.sessionPrice : DB.settings.sessionPrice);
       DB.settings.alertAfter = num(patch.alertAfter != null ? patch.alertAfter : DB.settings.alertAfter);
       try { if (window.App && App.render) App.render(); } catch (e) {}
-      load(['log']).catch(function () {});
       return true;
     }
   };
