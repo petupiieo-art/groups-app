@@ -28,44 +28,45 @@
     return DB.users.filter(function (x) { return x.email.toLowerCase() === email; })[0] || null;
   }
 
-  async function load() {
+  async function load(only) {
+    var want = function (k) { return !only || only.indexOf(k) !== -1; };
     var res = await Promise.all([
-      SB.select('groups', 'select=*&order=name'),
-      SB.select('students', 'select=*&order=code'),
-      SB.select('attendance', 'select=*,sessions(session_date,group_id),students(code,name)'),
-      SB.select('grades', 'select=*,exams(kind,title,exam_date,max_score,group_id),students(code,name)'),
-      SB.select('payments', 'select=*,students(code,name,group_id)&order=paid_on.desc'),
-      SB.select('staff', 'select=*,permissions(part,level),staff_groups(group_id)'),
-      SB.select('settings', 'select=key,value'),
-      SB.select('audit_log', 'select=*&order=at.desc&limit=60'),
-      SB.select('exams', 'select=*,exam_groups(group_id),grades(student_id)&order=exam_date.desc')
+      want('groups') ? SB.select('groups', 'select=*&order=name') : null,
+      want('students') ? SB.select('students', 'select=*&order=code') : null,
+      want('attendance') ? SB.select('attendance', 'select=*,sessions(session_date,group_id),students(code,name)') : null,
+      want('grades') ? SB.select('grades', 'select=*,exams(kind,title,exam_date,max_score,group_id),students(code,name)') : null,
+      want('payments') ? SB.select('payments', 'select=*,students(code,name,group_id)&order=paid_on.desc') : null,
+      want('staff') ? SB.select('staff', 'select=*,permissions(part,level),staff_groups(group_id)') : null,
+      want('settings') ? SB.select('settings', 'select=key,value') : null,
+      want('log') ? SB.select('audit_log', 'select=*&order=at.desc&limit=60') : null,
+      want('exams') ? SB.select('exams', 'select=*,exam_groups(group_id),grades(student_id)&order=exam_date.desc') : null
     ]);
 
-    DB.groups = (res[0] || []).map(function (g) {
+    if (want('groups')) DB.groups = (res[0] || []).map(function (g) {
       return { id: g.id, name: g.name, day: ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][g.day_of_week] || '', time: (g.start_time || '').slice(0, 5), place: g.place || '' };
     });
 
-    DB.students = (res[1] || []).map(function (s) {
+    if (want('students')) DB.students = (res[1] || []).map(function (s) {
       var g = DB.groups.filter(function (x) { return x.id === s.group_id; })[0];
       return { id: s.id, code: s.code, name: s.name, phone: s.phone || '', parent: s.parent_phone || '', grade: s.grade || '', group: g ? g.name : '', groupId: s.group_id, joined: s.joined_on, status: s.status };
     });
 
-    DB.attendance = (res[2] || []).map(function (a) {
+    if (want('attendance')) DB.attendance = (res[2] || []).map(function (a) {
       var g = DB.groups.filter(function (x) { return x.id === (a.sessions && a.sessions.group_id); })[0];
       return { id: a.id, date: a.sessions ? a.sessions.session_date : '', group: g ? g.name : '', code: a.students ? a.students.code : '', name: a.students ? a.students.name : '', status: a.status === 'present' ? 'حاضر' : a.status === 'absent' ? 'غائب' : 'معتذر', by: '', at: a.recorded_at };
     });
 
-    DB.grades = (res[3] || []).map(function (x) {
+    if (want('grades')) DB.grades = (res[3] || []).map(function (x) {
       var e = x.exams || {};
       return { id: x.id, examId: x.exam_id, date: e.exam_date || '', group: '', code: x.students ? x.students.code : '', name: x.students ? x.students.name : '', score: num(x.score), max: num(e.max_score), exam: e.title || '', kind: e.kind === 'session' ? 'session' : e.kind === 'makeup' ? 'makeup' : 'full', by: '' };
     });
 
-    DB.payments = (res[4] || []).map(function (p) {
+    if (want('payments')) DB.payments = (res[4] || []).map(function (p) {
       var g = DB.groups.filter(function (x) { return x.id === (p.students && p.students.group_id); })[0];
       return { id: p.id, date: p.paid_on, code: p.students ? p.students.code : '', name: p.students ? p.students.name : '', group: g ? g.name : '', month: 'ديسمبر', amount: num(p.amount), method: p.method || 'كاش', note: p.note || '', by: '' };
     });
 
-    DB.users = (res[5] || []).map(function (s) {
+    if (want('staff')) DB.users = (res[5] || []).map(function (s) {
       return {
         id: s.id, email: s.email, name: s.full_name, role: s.role === 'admin' ? 'ADMIN' : 'ASSISTANT',
         parts: (s.permissions || []).map(function (p) { return p.part; }),
@@ -75,13 +76,15 @@
       };
     });
 
-    DB.settings = {};
-    (res[6] || []).forEach(function (r) { DB.settings[r.key] = r.value; });
-    DB.settings.monthPrice = num(DB.settings.month_price || 250);
-    DB.settings.sessionPrice = num(DB.settings.session_price || 80);
-    DB.settings.alertAfter = num(DB.settings.alert_after || 3);
+    if (want('settings')) {
+      DB.settings = {};
+      (res[6] || []).forEach(function (r) { DB.settings[r.key] = r.value; });
+      DB.settings.monthPrice = num(DB.settings.month_price || 250);
+      DB.settings.sessionPrice = num(DB.settings.session_price || 80);
+      DB.settings.alertAfter = num(DB.settings.alert_after || 3);
+    }
 
-    DB.exams = (res[8] || []).map(function (e) {
+    if (want('exams')) DB.exams = (res[8] || []).map(function (e) {
       var names = (e.exam_groups || []).map(function (eg) {
         var g = DB.groups.filter(function (x) { return x.id === eg.group_id; })[0];
         return g ? g.name : null;
@@ -90,15 +93,15 @@
         details: e.details || '', groups: names, graded: (e.grades || []).length };
     });
 
-    DB.log = (res[7] || []).map(function (l) { return { id: l.id, at: (l.at || '').slice(0, 16).replace('T', ' '), by: l.actor_email || '', email: l.actor_email, action: l.action, detail: l.detail || '' }; });
+    if (want('log')) DB.log = (res[7] || []).map(function (l) { return { id: l.id, at: (l.at || '').slice(0, 16).replace('T', ' '), by: l.actor_email || '', email: l.actor_email, action: l.action, detail: l.detail || '' }; });
     DB.loaded = true;
     buildMaps();
     return true;
   }
 
-  // بعد أي كتابة: نعيد التحميل ونعيد رسم الشاشة، عشان اللي على الشاشة يطابق اللي اتحفظ.
-  async function refresh() {
-    await load();
+  // بعد أي كتابة: نعيد تحميل الجداول اللي اتغيرت بس، وبعدها نعيد رسم الشاشة.
+  async function refresh(only) {
+    await load(only);
     try { if (window.App && App.render) App.render(); } catch (e) {}
   }
 
@@ -223,8 +226,8 @@
         return { session_id: sid, student_id: MAP[r.code], status: r.status === 'حاضر' ? 'present' : r.status === 'غائب' ? 'absent' : 'excused' };
       });
       if (body.length) await SB.insert('attendance?on_conflict=session_id,student_id', body);
-      await logWrite('حفظ حضور', group + ' — ' + body.length + ' طالب');
-      await refresh();
+      logWrite('حفظ حضور', group + ' — ' + body.length + ' طالب');
+      await refresh(['attendance']);
       return true;
     },
 
@@ -233,8 +236,8 @@
       if (!s) return false;
       var ex = await SB.insert('exams', [{ kind: kind === 'full' ? 'comprehensive' : kind === 'makeup' ? 'makeup' : 'session', title: exam || '', exam_date: date, group_id: s.groupId, max_score: num(max || 20) }]);
       await SB.insert('grades?on_conflict=exam_id,student_id', [{ exam_id: ex[0].id, student_id: s.id, score: num(score) }]);
-      await logWrite('تسجيل درجة', s.name + ' — ' + score + '/' + (max || 20));
-      await refresh();
+      logWrite('تسجيل درجة', s.name + ' — ' + score + '/' + (max || 20));
+      await refresh(['grades']);
       return true;
     },
 
@@ -242,8 +245,8 @@
       var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
       if (!s) return false;
       await SB.insert('payments', [{ student_id: s.id, amount: num(amount), paid_on: UI.todayISO(), method: method || 'كاش', note: note || '' }]);
-      await logWrite('تسجيل دفعة', s.name + ' — ' + amount + ' ج.م');
-      await refresh();
+      logWrite('تسجيل دفعة', s.name + ' — ' + amount + ' ج.م');
+      await refresh(['payments']);
       return true;
     },
 
@@ -251,8 +254,8 @@
       var gid = DB.groupIds[s.group];
       if (s.id) await SB.update('students', 'id=eq.' + s.id, { name: s.name, phone: s.phone, parent_phone: s.parent, grade: s.grade, group_id: gid });
       else await SB.insert('students', [{ code: s.code, name: s.name, phone: s.phone, parent_phone: s.parent, grade: s.grade, group_id: gid, joined_on: s.joined }]);
-      await logWrite('حفظ طالب', s.name);
-      await refresh();
+      logWrite('حفظ طالب', s.name);
+      await refresh(['students']);
       return true;
     },
 
@@ -272,15 +275,15 @@
         var gs = (u.scope.groups || []).map(function (n) { return DB.groupIds[n]; }).filter(Boolean);
         if (gs.length) await SB.insert('staff_groups', gs.map(function (id) { return { staff_id: staffId, group_id: id }; }));
       }
-      await logWrite('تعديل صلاحيات', u.name);
-      await refresh();
+      logWrite('تعديل صلاحيات', u.name);
+      await refresh(['staff']);
       return true;
     },
 
     removeUser: async function (email) {
       var row = DB.users.filter(function (x) { return x.email === email; })[0];
       if (row) await SB.remove('staff', 'id=eq.' + row.id);
-      await refresh();
+      await refresh(['staff']);
       return true;
     },
 
@@ -341,8 +344,8 @@
       var examId = rows[0].id;
       var gs = (e.groups || []).map(function (n) { return DB.groupIds[n]; }).filter(Boolean);
       if (gs.length) await SB.insert('exam_groups', gs.map(function (id) { return { exam_id: examId, group_id: id }; }));
-      await logWrite('إضافة امتحان', e.title + ' — ' + (e.groups || []).join('، '));
-      await refresh();
+      logWrite('إضافة امتحان', e.title + ' — ' + (e.groups || []).join('، '));
+      await refresh(['exams']);
       return examId;
     },
 
@@ -364,18 +367,18 @@
       await SB.remove('grades', 'exam_id=eq.' + examId + '&student_id=eq.' + s.id);
       if (score !== null && score !== undefined && score !== '') {
         await SB.insert('grades', [{ exam_id: examId, student_id: s.id, score: num(score) }]);
-        await logWrite('درجة امتحان', s.name + ' — ' + score + '/' + (ex ? ex.max : '') + (ex && ex.title ? ' — ' + ex.title : ''));
+        logWrite('درجة امتحان', s.name + ' — ' + score + '/' + (ex ? ex.max : '') + (ex && ex.title ? ' — ' + ex.title : ''));
       } else {
-        await logWrite('مسح درجة امتحان', s.name + (ex && ex.title ? ' — ' + ex.title : ''));
+        logWrite('مسح درجة امتحان', s.name + (ex && ex.title ? ' — ' + ex.title : ''));
       }
-      await refresh();
+      await refresh(['grades']);
       return true;
     },
 
     saveSettings: async function (patch) {
       var rows = Object.keys(patch).map(function (k) { return { key: k === 'monthPrice' ? 'month_price' : k === 'sessionPrice' ? 'session_price' : k === 'alertAfter' ? 'alert_after' : k, value: String(patch[k]) }; });
       await SB.insert('settings?on_conflict=key', rows);
-      await load(); return true;
+      await refresh(['settings']); return true;
     }
   };
 
