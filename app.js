@@ -82,6 +82,7 @@
     render: function () {
       var u = Store.currentUser();
       if (!u) { location.replace('index.html'); return; }
+      try { UI.closeSheet(); } catch (e) {}
       var p = parse();
       var m = match(p.path) || match('/home');
       var route = m.route;
@@ -142,11 +143,15 @@
           clearTimeout(t);
           t = setTimeout(function () {
             var group = (location.hash.match(/group=([^&]+)/) || [])[1] || '';
+            App._refocus = true;
             location.hash = '#/students?q=' + encodeURIComponent(q.value) + (group ? '&group=' + group : '');
           }, 350);
         });
+        if (App._refocus) {
+          App._refocus = false;
+          try { q.focus(); var n = q.value.length; q.setSelectionRange(n, n); } catch (e) {}
+        }
       }
-      if (route.fn === 'scan') { setTimeout(function () { Screens.scanStart(); }, 120); }
       if (route.fn !== 'scan') { try { Screens.scanStop(); } catch (e) {} }
     },
 

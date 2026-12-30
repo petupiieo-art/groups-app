@@ -22,7 +22,7 @@
 
     out += '<div class="chips" style="margin-bottom:12px">' +
       '<a class="chip ' + (group === '*' ? 'on' : '') + '" href="#/cards?group=*">الكل</a>' + groups.map(function (g) {
-      return '<a class="chip ' + (g.name === group ? 'on' : '') + '" href="#/cards?group=' + encodeURIComponent(g.name) + '">' + g.name + '</a>';
+      return '<a class="chip ' + (g.name === group ? 'on' : '') + '" href="#/cards?group=' + encodeURIComponent(g.name) + '">' + UI.esc(g.name) + '</a>';
     }).join('') + '</div>';
 
     out += '<div class="btn-row" style="margin-bottom:14px">' +
@@ -35,9 +35,9 @@
     list.forEach(function (s) {
       out += '<div class="pcard">' +
         '<div class="pqr">' + qrSvg('STUDENT:' + s.code) + '</div>' +
-        '<div class="pinfo"><div class="pname">' + s.name + '</div>' +
+        '<div class="pinfo"><div class="pname">' + UI.esc(s.name) + '</div>' +
         '<div class="pcode">كود ' + s.code + '</div>' +
-        '<div class="pgroup">' + s.group + '</div></div></div>';
+        '<div class="pgroup">' + UI.esc(s.group) + '</div></div></div>';
     });
     out += '</div>';
     out += '<div class="note">الكارت بيتقص على الخطوط ويطلع مع الطالب. نفس الكود بيفتح كرت الطالب وبيتسجل بيه الحضور.</div>';
@@ -72,15 +72,4 @@
     document.head.appendChild(css);
   })();
 
-  // رابط في «المزيد»
-  var baseMore = S.more;
-  if (baseMore) {
-    S.more = function () {
-      var html = baseMore();
-      var item = '<a class="li" href="#/cards"><span class="code">' + I('qr') + '</span>' +
-        '<div class="nm"><b>طباعة كروت الطلاب</b><small>ورقة كروت فيها الـQR</small></div>' + I('next', 'go') + '</a>';
-      var i = html.lastIndexOf('</div>');
-      return i === -1 ? html + item : html.slice(0, i) + item + html.slice(i);
-    };
-  }
 })();

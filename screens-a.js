@@ -10,8 +10,8 @@
     var h = new Date().getHours();
     var hi = h < 12 ? 'صباح الخير' : h < 18 ? 'مساء الخير' : 'مساء الخير';
 
-    var out = '<div class="top"><div><div class="hi">' + hi + '</div><div class="name">' + u.name + '</div></div>' +
-      '<a class="avatar" href="#/settings">' + UI.initials(u.name) + '</a></div>';
+    var out = '<div class="top"><a class="avatar" href="#/settings">' + UI.initials(u.name) + '</a>' +
+      '<div class="grow"><div class="hi">' + hi + '</div><div class="name">' + UI.esc(u.name) + '</div></div></div>';
 
     out += '<div class="hero"><div class="grow" style="flex:1">' +
       '<div class="label">مدفوع ' + d.month + '</div>' +
@@ -19,10 +19,11 @@
       '<div class="sub">من ' + UI.money(d.expected) + ' · فاضل <b>' + UI.money(d.open) + '</b></div></div>' +
       UI.ring(d.collectPct, { cap: 'التحصيل' }) + '</div>';
 
-    out += '<div class="stats">' +
+    out += '<div class="stats two">' +
       '<div class="stat"><div class="k">طلاب</div><div class="v num">' + d.students + '</div></div>' +
       '<div class="stat"><div class="k">حضور</div><div class="v num">' + (d.attendPct === null ? '—' : d.attendPct + '%') + '</div></div>' +
-      '<div class="stat alert"><div class="k">متابعة عاجلة</div><div class="v num">' + d.followCount + '</div></div></div>';
+      '<div class="stat"><div class="k">غياب متكرر</div><div class="v num">' + (d.absentCount || 0) + '</div></div>' +
+      '<div class="stat alert"><div class="k">مش دفعوا</div><div class="v num">' + (d.unpaidCount || 0) + '</div></div></div>';
 
     out += '<div class="card"><div class="card-head"><h3>حصص النهارده</h3>' +
       '<a class="act" href="#/attendance">الجدول</a></div>';
@@ -31,7 +32,7 @@
     } else {
       d.todaySessions.forEach(function (s) {
         out += '<div class="row"><span class="dot ' + (s.done ? '' : 'amber') + '"></span>' +
-          '<div class="grow"><div class="t1">' + s.group + '</div><div class="t2">' + s.time + ' · ' + s.place + '</div></div>' +
+          '<div class="grow"><div class="t1">' + UI.esc(s.group) + '</div><div class="t2">' + s.time + ' · ' + UI.esc(s.place) + '</div></div>' +
           '<div class="end">' + (s.done ? '<span class="chip ok sm">اتسجلت</span>'
             : '<a class="chip on sm" href="#/attendance?group=' + encodeURIComponent(s.group) + '">سجّل</a>') + '</div></div>';
       });
@@ -50,7 +51,7 @@
     out += '<div class="card"><div class="card-head"><h3>تحصيل المجموعات</h3><a class="act teal" href="#/reports">التقارير</a></div>';
     d.perGroup.forEach(function (g) {
       out += '<div style="padding:7px 0"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px">' +
-        '<span>' + g.name + '</span><span class="num muted">' + g.share + '%</span></div>' +
+        '<span>' + UI.esc(g.name) + '</span><span class="num muted">' + g.share + '%</span></div>' +
         '<div class="bar"><i style="width:' + Math.min(100, g.share) + '%"></i></div></div>';
     });
     out += '</div>';
@@ -70,7 +71,7 @@
       '<a class="chip ' + (group ? 'off' : 'on') + '" href="#/students">الكل</a>' +
       groups.map(function (g) {
         return '<a class="chip ' + (group === g.name ? 'on' : '') + '" href="#/students?group=' +
-          encodeURIComponent(g.name) + '">' + g.name + '</a>';
+          encodeURIComponent(g.name) + '">' + UI.esc(g.name) + '</a>';
       }).join('') + '</div>';
 
     out += '<div class="list">';
@@ -79,7 +80,7 @@
       var st = Store.student(s.code).stats;
       out += '<div class="li" onclick="location.hash=\'#/student/' + s.code + '\'">' +
         '<div class="code num">' + s.code + '</div>' +
-        '<div class="nm"><b>' + s.name + '</b><small>' + s.group + ' · ' +
+        '<div class="nm"><b>' + UI.esc(s.name) + '</b><small>' + UI.esc(s.group) + ' · ' +
         (st.pct === null ? 'مفيش حضور' : st.pct + '% حضور') + '</small></div>' +
         '<span class="chip ' + (st.absent >= 3 ? 'no' : st.absent ? 'warn' : 'ok') + ' sm">' +
         (st.absent ? st.absent + ' غياب' : 'منتظم') + '</span>' +
@@ -97,16 +98,16 @@
     var s = r.student, st = r.stats, m = r.money, g = r.grades;
 
     var out = '<a class="back" href="#/students">' + I('back') + ' كل الطلاب</a>' +
-      '<div class="page-title">' + s.name + '</div><div class="page-sub">كود ' + s.code + ' · ' + s.group + ' · <a href="#/edit/' + s.code + '" style="color:var(--honey);font-weight:700;text-decoration:none">تعديل البيانات</a></div>';
+      '<div class="page-title">' + UI.esc(s.name) + '</div><div class="page-sub">كود ' + s.code + ' · ' + UI.esc(s.group) + ' · <a href="#/edit/' + encodeURIComponent(s.code) + '" style="color:var(--honey);font-weight:700;text-decoration:none">تعديل البيانات</a></div>';
 
     out += '<div class="hero"><div style="flex:1">' +
-      '<div class="label">' + s.group + '</div>' +
-      '<div style="font-size:17px;font-weight:700;margin:2px 0 4px">' + s.grade + ' · كود ' + s.code + '</div>' +
+      '<div class="label">' + UI.esc(s.group) + '</div>' +
+      '<div style="font-size:17px;font-weight:700;margin:2px 0 4px">' + UI.esc(s.grade) + ' · كود ' + s.code + '</div>' +
       '<div class="sub">' + st.present + ' حاضر · ' + st.absent + ' غياب · ' + st.excused + ' معتذر</div></div>' +
       UI.ring(st.pct, { cap: 'حضور' }) + '</div>';
 
     out += '<div class="stats">' +
-      '<div class="stat"><div class="k">مدفوع ديسمبر</div><div class="v num">' + UI.money(m.paid) + '</div></div>' +
+      '<div class="stat"><div class="k">مدفوع ' + Store.monthLabel() + '</div><div class="v num">' + UI.money(m.paid) + '</div></div>' +
       '<div class="stat"><div class="k">متبقي</div><div class="v num">' + UI.money(m.open) + '</div></div>' +
       '<div class="stat"><div class="k">غياب مفتوح</div><div class="v num">' + st.absent + '</div></div></div>';
 
@@ -115,7 +116,7 @@
       '<a class="btn primary" href="tel:' + (s.parent || '') + '">' + I('phone') + ' كلّم ولي الأمر</a></div>';
 
     out += '<div class="card"><div class="card-head"><h3>الدرجات</h3>' +
-      '<a class="act" href="#/grades/' + s.code + '">كل الدرجات</a></div>';
+      '<a class="act" href="#/grades/' + encodeURIComponent(s.code) + '">كل الدرجات</a></div>';
     if (!g.sessions.length) out += '<div class="empty">مفيش درجات مسجلة</div>';
     else {
       var last = g.sessions[0];
@@ -147,7 +148,7 @@
     });
     out += '</div>';
 
-    out += '<div class="grid2"><a class="btn ghost" href="#/qr/' + s.code + '">' + I('qr') + ' كود الطالب</a>' +
+    out += '<div class="grid2"><a class="btn ghost" href="#/qr/' + encodeURIComponent(s.code) + '">' + I('qr') + ' كود الطالب</a>' +
       '<a class="btn ghost" href="#/messages/' + s.code + '">' + I('msg') + ' رسالة</a></div>';
     return out;
   };
@@ -158,14 +159,14 @@
     var r = Store.student(params.code);
     if (!r) return '<div class="empty">مفيش طالب بالكود ده</div>';
     var s = r.student, groups = Store.allGroups();
-    return '<a class="back" href="#/student/' + s.code + '">' + I('back') + ' ' + s.name + '</a>' +
+    return '<a class="back" href="#/student/' + encodeURIComponent(s.code) + '">' + I('back') + ' ' + UI.esc(s.name) + '</a>' +
       '<div class="page-title">تعديل بيانات الطالب</div><div class="page-sub">كود ' + s.code + '</div>' +
       '<div class="card">' +
       '<label class="field"><span>اسم الطالب</span><input class="input" id="e_name" value="' + esc(s.name) + '"></label>' +
       '<label class="field"><span>موبايل الطالب</span><input class="input" id="e_phone" inputmode="tel" value="' + esc(s.phone) + '"></label>' +
       '<label class="field"><span>موبايل ولي الأمر</span><input class="input" id="e_parent" inputmode="tel" value="' + esc(s.parent) + '"></label>' +
       '<label class="field"><span>المجموعة</span><select class="input" id="e_group">' +
-      groups.map(function (g) { return '<option ' + (g.name === s.group ? 'selected' : '') + '>' + g.name + '</option>'; }).join('') +
+      groups.map(function (g) { return '<option ' + (g.name === s.group ? 'selected' : '') + '>' + UI.esc(g.name) + '</option>'; }).join('') +
       '</select></label>' +
       '<label class="field"><span>الصف</span><input class="input" id="e_grade" value="' + esc(s.grade) + '"></label>' +
       '<button class="btn primary" onclick="Screens.saveEditStudent(\'' + s.code + '\')">حفظ التعديل</button></div>';
@@ -193,7 +194,7 @@
   };
 
   S.delGrade = function (id, name) {
-    UI.confirmSheet('مسح الدرجة؟', 'هتتشال درجة ' + name + ' والمتوسط يتحدث لوحده.', function () {
+    UI.confirmSheet('مسح الدرجة؟', 'هتتشال درجة ' + UI.esc(name) + ' والمتوسط يتحدث لوحده.', function () {
       Store.deleteGrade(id).then(function () { UI.toast('اتمسحت الدرجة'); })
         .catch(function (e) { UI.toast('مش عارفين نمسح: ' + (e && e.message ? e.message : '')); });
     });
@@ -207,7 +208,7 @@
       '<label class="field"><span>موبايل الطالب</span><input class="input" id="f_phone" inputmode="tel"></label>' +
       '<label class="field"><span>موبايل ولي الأمر</span><input class="input" id="f_parent" inputmode="tel"></label>' +
       '<label class="field"><span>المجموعة</span><select class="input" id="f_group">' +
-      groups.map(function (g) { return '<option>' + g.name + '</option>'; }).join('') + '</select></label>' +
+      groups.map(function (g) { return '<option>' + UI.esc(g.name) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>الصف</span><input class="input" id="f_grade" value="تالته ثانوي"></label>' +
       '<button class="btn primary" onclick="Screens.saveNewStudent()">حفظ الطالب</button></div>';
   };
@@ -229,6 +230,7 @@
     if (pa === null) return UI.toast('موبايل ولي الأمر مش صح — 01 وبعده 8 أرقام، مثال 01012345678');
     var max = 0;
     Store.students().forEach(function (s) { max = Math.max(max, Number(s.code) || 0); });
+    UI.toast('بنحفظ…');
     Store.saveStudent({
       code: String(max + 1), name: name,
       phone: ph,
@@ -236,21 +238,24 @@
       group: document.getElementById('f_group').value,
       grade: (document.getElementById('f_grade').value || '').trim(),
       joined: UI.todayISO(), status: 'منتظم'
+    }).then(function () {
+      UI.toast('اتحفظ الطالب');
+      location.hash = '#/students';
+    }).catch(function (e) {
+      UI.toast('مش عارفين نحفظ: ' + (e && e.message ? e.message : ''));
     });
-    UI.toast('اتحفظ الطالب');
-    location.hash = '#/students';
   };
 
   S.grades = function (params) {
     var r = Store.student(params.code);
     if (!r) return '<div class="empty">مفيش طالب</div>';
     var s = r.student, g = r.grades;
-    var out = '<a class="back" href="#/student/' + s.code + '">' + I('back') + ' ' + s.name + '</a>' +
-      '<div class="page-title">الدرجات</div><div class="page-sub">' + s.group + ' · مادة واحدة</div>';
+    var out = '<a class="back" href="#/student/' + encodeURIComponent(s.code) + '">' + I('back') + ' ' + UI.esc(s.name) + '</a>' +
+      '<div class="page-title">الدرجات</div><div class="page-sub">' + UI.esc(s.group) + ' · مادة واحدة</div>';
 
     out += '<div class="hero"><div style="flex:1">' +
-      '<div class="label">' + s.group + '</div>' +
-      '<div style="font-size:17px;font-weight:700;margin:2px 0 4px">' + g.sessions.length + ' حصة · من 20</div>' +
+      '<div class="label">' + UI.esc(s.group) + '</div>' +
+      '<div style="font-size:17px;font-weight:700;margin:2px 0 4px">' + g.sessions.length + ' حصة' + (g.sessions[0] ? ' · من ' + g.sessions[0].max : '') + '</div>' +
       '<div class="sub">' + (g.full.length ? 'الامتحان الشامل ' + g.full[0].score + ' من ' + g.full[0].max : 'مفيش امتحان شامل') + '</div></div>' +
       UI.ring(g.pct, { honey: true, cap: 'متوسط الحصص' }) + '</div>';
 
@@ -260,7 +265,7 @@
     g.sessions.forEach(function (x) {
       out += '<div class="row"><span class="dot"></span><div class="grow"><div class="t1">حصة ' + UI.niceDate(x.date) + '</div>' +
         '<div class="t2">من ' + x.max + '</div></div><div class="end"><span class="chip ok">' + x.score + '</span></div>' +
-        (Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" onclick="Screens.delGrade(\'' + x.id + '\',\'' + s.name + '\')">مسح</button>' : '') + '</div>';
+        (Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" data-name="' + UI.esc(s.name) + '" onclick="Screens.delGrade(\'' + x.id + '\', this.dataset.name)">مسح</button>' : '') + '</div>';
     });
     out += '<div class="note">الحصص أسبوعية وبتتأجل أحيانًا، والحصة اللي ما اتسجلتش بتفضل ظاهرة ناقصة.</div></div>';
 
@@ -271,7 +276,7 @@
       out += '<div class="row"><span class="dot ' + (x.score >= x.max * 0.5 ? '' : 'grey') + '"></span>' +
         '<div class="grow"><div class="t1">' + x.exam + '</div><div class="t2">' + UI.niceDate(x.date) + ' · من ' + x.max + '</div></div>' +
         '<div class="end"><span class="chip ' + (x.score >= x.max * 0.5 ? 'on' : 'no') + '">' + x.score + '</span></div>' +
-        (Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" onclick="Screens.delGrade(\'' + x.id + '\',\'' + s.name + '\')">مسح</button>' : '') + '</div>';
+        (Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" data-name="' + UI.esc(s.name) + '" onclick="Screens.delGrade(\'' + x.id + '\', this.dataset.name)">مسح</button>' : '') + '</div>';
     });
     out += '</div>';
     return out;
@@ -291,19 +296,20 @@
     if (score === '') return UI.toast('اكتب الدرجة');
     var max = document.getElementById('g_max').value || (kind === 'full' ? 100 : 20);
     var exam = kind === 'full' ? (document.getElementById('g_exam').value || 'امتحان شامل') : 'درجة الحصة';
-    Store.saveGrade(code, document.getElementById('g_date').value, score, max, kind, exam);
-    UI.closeSheet(); UI.toast('اتحفظت الدرجة'); App.render();
+    Store.saveGrade(code, document.getElementById('g_date').value, score, max, kind, exam).then(function () {
+      UI.closeSheet(); UI.toast('اتحفظت الدرجة'); App.render();
+    }).catch(function (e) { UI.toast('مش عارفين نحفظ: ' + (e && e.message ? e.message : '')); });
   };
 
   S.qr = function (params) {
     var r = Store.student(params.code);
     if (!r) return '<div class="empty">مفيش طالب</div>';
     var s = r.student;
-    return '<a class="back" href="#/student/' + s.code + '">' + I('back') + ' ' + s.name + '</a>' +
+    return '<a class="back" href="#/student/' + encodeURIComponent(s.code) + '">' + I('back') + ' ' + UI.esc(s.name) + '</a>' +
       '<div class="page-title">كود الطالب</div><div class="page-sub">نفس الكود بيفتح الكرت وبيتسجل بيه الحضور</div>' +
       '<div class="card" style="text-align:center"><div class="qr" id="qrbox" style="max-width:260px"></div>' +
-      '<div style="margin-top:14px;font-size:20px;font-weight:800">' + s.name + '</div>' +
-      '<div class="muted">كود ' + s.code + ' · ' + s.group + '</div>' +
+      '<div style="margin-top:14px;font-size:20px;font-weight:800">' + UI.esc(s.name) + '</div>' +
+      '<div class="muted">كود ' + s.code + ' · ' + UI.esc(s.group) + '</div>' +
       '<div class="note">الكود ده ثابت للطالب. اطبعه أو صوّره، والمسح بيفتح الكرت على طول.</div></div>';
   };
 

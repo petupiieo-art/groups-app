@@ -42,6 +42,12 @@
       (opts.cap ? '<div class="cap">' + opts.cap + '</div>' : '') + '</div>';
   }
 
+  function esc(v) {
+    return String(v == null ? '' : v)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
   function money(n) {
     n = Number(n || 0);
     return n.toLocaleString('en-US').replace(/,/g, ',');
@@ -58,6 +64,12 @@
   function dayName(iso) {
     var d = new Date(iso + 'T12:00:00');
     return isNaN(d) ? '' : DAYS[d.getDay()];
+  }
+  function fullDate(iso) {
+    if (!iso) return '';
+    var p = String(iso).split('-');
+    if (p.length < 3) return iso;
+    return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1] + ' ' + p[0];
   }
   function niceDate(iso) {
     if (!iso) return '';
@@ -77,7 +89,10 @@
       host.className = 'toast';
       document.body.appendChild(host);
     }
-    host.innerHTML = '<div>' + text + '</div>';
+    host.textContent = '';
+    var box = document.createElement('div');
+    box.textContent = String(text == null ? '' : text);
+    host.appendChild(box);
     host.classList.add('on');
     clearTimeout(host._t);
     host._t = setTimeout(function () { host.classList.remove('on'); }, 2200);
@@ -87,7 +102,9 @@
     var mask = document.querySelector('.mask');
     var sh = document.querySelector('.sheet');
     if (!mask || !sh) return;
-    sh.innerHTML = '<div class="grab"></div>' + html;
+    sh.innerHTML = '<button class="sheet-x" type="button" aria-label="إغلاق" onclick="UI.closeSheet()">' +
+      '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="m6 6 12 12M18 6 6 18"/></svg></button>' +
+      '<div class="grab"></div>' + html;
     mask.classList.add('on');
     sh.classList.add('on');
     mask.onclick = closeSheet;
@@ -115,7 +132,7 @@
   }
 
   window.UI = {
-    icon: icon, ring: ring, money: money, initials: initials, dayName: dayName, niceDate: niceDate,
+    icon: icon, ring: ring, money: money, esc: esc, initials: initials, dayName: dayName, niceDate: niceDate, fullDate: fullDate,
     todayISO: todayISO, toast: toast, sheet: sheet, closeSheet: closeSheet, confirmSheet: confirmSheet, statusChip: statusChip,
     DAYS: DAYS, MONTHS: MONTHS
   };
