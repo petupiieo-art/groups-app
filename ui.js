@@ -70,7 +70,7 @@
     if (!iso) return '';
     var p = String(iso).split('-');
     if (p.length < 3) return iso;
-    return Number(p[2]) + ' ' + MONTHS[Number(p[1]) - 1] + ' ' + p[0];
+    return ('0' + Number(p[2])).slice(-2) + '/' + ('0' + Number(p[1])).slice(-2) + '/' + p[0];
   }
   function time12(t) {
     if (!t) return '';

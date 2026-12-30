@@ -34,7 +34,7 @@ html,body{margin:0;padding:0}
 body{
   background:var(--bg);
   color:var(--text);
-  font-family:'Cairo',system-ui,-apple-system,'Segoe UI',sans-serif;
+  font-family:'Cairo','Noto Kufi Arabic','Noto Sans Arabic','Segoe UI',Tahoma,Arial,system-ui,sans-serif;
   font-size:15px;line-height:1.6;
   direction:rtl;
   -webkit-font-smoothing:antialiased;
@@ -124,6 +124,9 @@ input,select,textarea{font-family:inherit}
 .chip.off{opacity:.55}
 .chip.sm{padding:3px 8px;font-size:10.5px}
 .chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips.scroll{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+.chips.scroll::-webkit-scrollbar{height:0}
+.chips.scroll .chip{flex:0 0 auto}
 .seg{display:flex;background:var(--card-2);border:1px solid var(--line);border-radius:12px;padding:3px;gap:3px;margin-bottom:12px}
 .seg button{flex:1;background:transparent;border:0;color:var(--muted);font-size:12.5px;font-weight:600;padding:8px 6px;border-radius:9px;cursor:pointer}
 .seg button.on{background:var(--card-3);color:var(--text)}
