@@ -357,9 +357,13 @@
     saveExamGrade: async function (examId, code, score) {
       var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
       if (!s) return false;
+      var ex = (DB.exams || []).filter(function (x) { return String(x.id) === String(examId); })[0];
       await SB.remove('grades', 'exam_id=eq.' + examId + '&student_id=eq.' + s.id);
       if (score !== null && score !== undefined && score !== '') {
         await SB.insert('grades', [{ exam_id: examId, student_id: s.id, score: num(score) }]);
+        await logWrite('درجة امتحان', s.name + ' — ' + score + '/' + (ex ? ex.max : '') + (ex && ex.title ? ' — ' + ex.title : ''));
+      } else {
+        await logWrite('مسح درجة امتحان', s.name + (ex && ex.title ? ' — ' + ex.title : ''));
       }
       await refresh();
       return true;
