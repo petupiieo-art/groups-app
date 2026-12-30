@@ -236,7 +236,7 @@
 
     attendanceDay: function (group, date) {
       var u = myUser(), self = this;
-      var list = DB.students.filter(function (s) { return s.group === group && self.inScope(u, s.group); });
+      var list = self.students('', group);
       return list.map(function (s) {
         var r = DB.attendance.filter(function (x) { return x.date === date && String(x.code) === String(s.code); })[0];
         return { id: r ? r.id : '', code: s.code, name: s.name, status: r ? r.status : '', by: r ? r.by : '' };
@@ -324,8 +324,8 @@
 
     payments: function () { var u = myUser(), self = this; var codes = DB.students.filter(function (s) { return self.inScope(u, s.group); }).map(function (s) { return String(s.code); }); return DB.payments.filter(function (p) { return codes.indexOf(String(p.code)) !== -1; }); },
     payFollow: function () {
-      var u = myUser(), self = this, mk = monthKey();
-      return DB.students.filter(function (s) { return self.inScope(u, s.group); }).map(function (s) {
+      var self = this, mk = monthKey();
+      return this.students().map(function (s) {
         var paid = 0; DB.payments.forEach(function (p) { if (String(p.code) === String(s.code) && payMonth(p) === mk) paid += num(p.amount); });
         var due = num(DB.settings.monthPrice);
         return { code: s.code, name: s.name, group: s.group, due: due, paid: paid, open: Math.max(0, due - paid) };
@@ -388,7 +388,7 @@
       var e = (DB.exams || []).filter(function (x) { return String(x.id) === String(examId); })[0];
       if (!e) return [];
       var out = [];
-      DB.students.filter(function (s) { return (e.groups || []).indexOf(s.group) !== -1; }).forEach(function (s) {
+      this.students().filter(function (s) { return (e.groups || []).indexOf(s.group) !== -1; }).forEach(function (s) {
         var g = DB.grades.filter(function (x) { return String(x.code) === String(s.code) && x.examId === examId; })[0];
         out.push({ code: s.code, name: s.name, group: s.group, score: g ? g.score : null });
       });
