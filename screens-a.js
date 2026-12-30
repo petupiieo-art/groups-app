@@ -192,6 +192,13 @@
     }).catch(function (e) { UI.toast('مش عارفين نحفظ: ' + (e && e.message ? e.message : '')); });
   };
 
+  S.delGrade = function (id, name) {
+    UI.confirmSheet('مسح الدرجة؟', 'هتتشال درجة ' + name + ' والمتوسط يتحدث لوحده.', function () {
+      Store.deleteGrade(id).then(function () { UI.toast('اتمسحت الدرجة'); })
+        .catch(function (e) { UI.toast('مش عارفين نمسح: ' + (e && e.message ? e.message : '')); });
+    });
+  };
+
   S.studentNew = function () {
     var groups = Store.allGroups();
     return '<a class="back" href="#/students">' + I('back') + ' كل الطلاب</a>' +
@@ -252,7 +259,8 @@
     if (!g.sessions.length) out += '<div class="empty">مفيش درجات</div>';
     g.sessions.forEach(function (x) {
       out += '<div class="row"><span class="dot"></span><div class="grow"><div class="t1">حصة ' + UI.niceDate(x.date) + '</div>' +
-        '<div class="t2">من ' + x.max + '</div></div><div class="end"><span class="chip ok">' + x.score + '</span></div></div>';
+        '<div class="t2">من ' + x.max + '</div></div><div class="end"><span class="chip ok">' + x.score + '</span></div>' +
+        (Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" onclick="Screens.delGrade(\'' + x.id + '\',\'' + s.name + '\')">مسح</button>' : '') + '</div>';
     });
     out += '<div class="note">الحصص أسبوعية وبتتأجل أحيانًا، والحصة اللي ما اتسجلتش بتفضل ظاهرة ناقصة.</div></div>';
 
@@ -262,7 +270,8 @@
     g.full.forEach(function (x) {
       out += '<div class="row"><span class="dot ' + (x.score >= x.max * 0.5 ? '' : 'grey') + '"></span>' +
         '<div class="grow"><div class="t1">' + x.exam + '</div><div class="t2">' + UI.niceDate(x.date) + ' · من ' + x.max + '</div></div>' +
-        '<div class="end"><span class="chip ' + (x.score >= x.max * 0.5 ? 'on' : 'no') + '">' + x.score + '</span></div></div>';
+        '<div class="end"><span class="chip ' + (x.score >= x.max * 0.5 ? 'on' : 'no') + '">' + x.score + '</span></div>' +
+        (Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" onclick="Screens.delGrade(\'' + x.id + '\',\'' + s.name + '\')">مسح</button>' : '') + '</div>';
     });
     out += '</div>';
     return out;
