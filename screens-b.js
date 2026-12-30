@@ -43,7 +43,8 @@
           var cls = r.status === st ? (st === 'حاضر' ? 'ok' : st === 'غائب' ? 'no' : 'warn') : '';
           return '<button class="chip ' + cls + ' sm" onclick="Screens.setStatus(' + i + ',\'' + st + '\')">' + st + '</button>';
         }).join('') +
-        (r.id && Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" data-name="' + UI.esc(r.name) + '" onclick="Screens.delAtt(\'' + r.id + '\', this.dataset.name)">مسح</button>' : '') + '</div></div>';
+        (Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" data-name="' + UI.esc(r.name) + '" onclick="Screens.delAtt(\'' + r.id + '\', this.dataset.name)">مسح</button>' :
+          (Store.can(Store.currentUser(), 'attendance') && r.id ? '<button class="chip sm" data-name="' + UI.esc(r.name) + '" onclick="Screens.delAtt(\'' + r.id + '\', this.dataset.name)">طلب مسح</button>' : '')) + '</div></div>';
     });
     out += '</div>';
     out += '<div class="note">أي غياب بيتسجل لوحده في «الغياب والتعويضات»، ولو الطالب وصل 3 غياب من غير تعويض بيطلع «متابعة عاجلة».</div>';
@@ -52,6 +53,13 @@
   };
 
   S.delPay = function (id, name) {
+    if (!Store.isAdmin(Store.currentUser()) && Store.createRequest) {
+      return UI.confirmSheet('طلب مسح دفعة؟', 'هيبعت طلب للأدمن يمسح دفعة ' + UI.esc(name) + '.', function () {
+        Store.createRequest('cancel', 'payments', id, { label: 'مسح دفعة ' + name }, '')
+          .then(function () { UI.toast('اتبعث الطلب للأدمن'); })
+          .catch(function (e) { UI.toast('مش عارفين: ' + (e && e.message ? e.message : '')); });
+      });
+    }
     UI.confirmSheet('مسح الدفعة؟', 'هتتشال دفعة ' + UI.esc(name) + ' من السجل والحساب يرجع زي ما كان.', function () {
       Store.deletePayment(id).then(function () { UI.toast('اتمسحت الدفعة'); })
         .catch(function (e) { UI.toast('مش عارفين نمسح: ' + (e && e.message ? e.message : '')); });
@@ -59,6 +67,13 @@
   };
 
   S.delAtt = function (id, name) {
+    if (!Store.isAdmin(Store.currentUser()) && Store.createRequest) {
+      return UI.confirmSheet('طلب مسح حضور؟', 'هيبعت طلب للأدمن يمسح حضور ' + UI.esc(name) + ' للحصة دي.', function () {
+        Store.createRequest('cancel', 'attendance', id, { label: 'مسح حضور ' + name }, '')
+          .then(function () { UI.toast('اتبعث الطلب للأدمن'); })
+          .catch(function (e) { UI.toast('مش عارفين: ' + (e && e.message ? e.message : '')); });
+      });
+    }
     UI.confirmSheet('مسح الحضور؟', 'هيتشال تسجيل حضور ' + UI.esc(name) + ' للحصة دي.', function () {
       Store.deleteAttendance(id).then(function () { UI.toast('اتمسح الحضور'); })
         .catch(function (e) { UI.toast('مش عارفين نمسح: ' + (e && e.message ? e.message : '')); });
@@ -147,7 +162,7 @@
       out += '<div class="card tight"><div class="row" style="border-top:0">' +
         '<div class="grow"><div class="t1">' + UI.esc(r.group) + '</div><div class="t2">' + UI.niceDate(r.date) + ' · ' + r.count + ' طالب</div></div>' +
         '<div class="end"><span class="chip warn sm">ناقصة</span></div></div>' +
-        '<div class="small dim" style="margin-top:6px">' + r.students.slice(0, 3).map(function (s) { return s.name; }).join(' · ') +
+        '<div class="small dim" style="margin-top:6px">' + r.students.slice(0, 3).map(function (s) { return UI.esc(s.name); }).join(' · ') +
         (r.students.length > 3 ? ' و' + (r.students.length - 3) : '') + '</div></div>';
     });
     return out;
@@ -173,7 +188,8 @@
       out += '<div class="li" onclick="location.hash=\'#/student/' + p.code + '\'"><div class="code num">' + p.code + '</div>' +
         '<div class="nm"><b>' + UI.esc(p.name) + '</b><small>' + p.month + ' · ' + (p.method || 'كاش') + ' · ' + UI.niceDate(p.date) + (p.receipt ? ' · إيصال ' + UI.esc(p.receipt) : '') + '</small></div>' +
         '<div class="end"><b class="num">' + UI.money(p.amount) + '</b></div>' +
-        (Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" data-name="' + UI.esc(p.name) + '" onclick="event.stopPropagation();Screens.delPay(\'' + p.id + '\', this.dataset.name)">مسح</button>' : '') + '</div>';
+        (Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" data-name="' + UI.esc(p.name) + '" onclick="event.stopPropagation();Screens.delPay(\'' + p.id + '\', this.dataset.name)">مسح</button>' :
+          '<button class="chip sm" data-name="' + UI.esc(p.name) + '" onclick="event.stopPropagation();Screens.delPay(\'' + p.id + '\', this.dataset.name)">طلب مسح</button>') + '</div>';
     });
     out += '</div>';
     return out;
@@ -332,11 +348,19 @@
     var s = Store.settings();
     var u = Store.currentUser();
     var out = '<div class="page-title">الإعدادات</div><div class="page-sub">' + UI.esc(u.name) + ' · ' + (Store.isAdmin(u) ? 'أدمن' : 'مساعد') + '</div>';
-    out += '<div class="card"><div class="card-head"><h3>الأسعار</h3></div>' +
-      '<label class="field"><span>الاشتراك الشهري (ج.م)</span><input class="input" id="s_month" inputmode="numeric" value="' + s.monthPrice + '"></label>' +
-      '<label class="field"><span>سعر الحصة (ج.م)</span><input class="input" id="s_session" inputmode="numeric" value="' + s.sessionPrice + '"></label>' +
-      '<label class="field"><span>تنبيه الغياب العاجل بعد كام غياب</span><input class="input" id="s_alert" inputmode="numeric" value="' + s.alertAfter + '"></label>' +
-      '<button class="btn primary" onclick="Screens.saveSettings()">حفظ الإعدادات</button></div>';
+    if (Store.isAdmin(u)) {
+      out += '<div class="card"><div class="card-head"><h3>الأسعار</h3></div>' +
+        '<label class="field"><span>الاشتراك الشهري (ج.م)</span><input class="input" id="s_month" inputmode="numeric" value="' + s.monthPrice + '"></label>' +
+        '<label class="field"><span>سعر الحصة (ج.م)</span><input class="input" id="s_session" inputmode="numeric" value="' + s.sessionPrice + '"></label>' +
+        '<label class="field"><span>تنبيه الغياب العاجل بعد كام غياب</span><input class="input" id="s_alert" inputmode="numeric" value="' + s.alertAfter + '"></label>' +
+        '<button class="btn primary" onclick="Screens.saveSettings()">حفظ الإعدادات</button></div>';
+    } else {
+      out += '<div class="card"><div class="card-head"><h3>الأسعار</h3></div>' +
+        '<div class="kv"><span class="muted">الاشتراك الشهري</span><b>' + s.monthPrice + ' ج.م</b></div>' +
+        '<div class="kv"><span class="muted">سعر الحصة</span><b>' + s.sessionPrice + ' ج.م</b></div>' +
+        '<div class="kv"><span class="muted">تنبيه الغياب العاجل</span><b>بعد ' + s.alertAfter + ' غياب</b></div>' +
+        '<div class="note">الأسعار بيعدّلها الأدمن بس.</div></div>';
+    }
     if (Store.isAdmin(u)) {
       out += '<div class="card"><div class="card-head"><h3>الأدمن</h3></div>' +
         '<a class="li" href="#/perms" style="border-radius:12px">' + I('users') +
@@ -489,6 +513,43 @@
       .catch(function (e) { UI.toast('مش عارفين نحذف: ' + (e && e.message ? e.message : '')); });
   };
 
+  /* ---------- الطلبات ---------- */
+  function decideReq(id, ok) {
+    var r = (Store.requests ? Store.requests() : []).filter(function (x) { return String(x.id) === String(id); })[0];
+    if (!r) return UI.toast('الطلب مش موجود');
+    UI.toast(ok ? 'بننفّذ…' : 'بنرفض…');
+    Store.decideRequest(r, ok).then(function () {
+      UI.toast(ok ? 'اتوافق واتنفّذ' : 'اترفض');
+      App.render();
+    }).catch(function (e) { UI.toast('مش عارفين: ' + (e && e.message ? e.message : '')); });
+  }
+  S.approveReq = function (id) { decideReq(id, true); };
+  S.rejectReq = function (id) { decideReq(id, false); };
+  S.requests = function () {
+    var rows = Store.requests ? Store.requests() : [];
+    var pending = rows.filter(function (r) { return r.status === 'pending'; });
+    var done = rows.filter(function (r) { return r.status !== 'pending'; }).slice(0, 20);
+    var out = '<div class="page-title">الطلبات</div><div class="page-sub">' + pending.length + ' طلب مستني موافقتك</div>';
+    if (!pending.length) out += '<div class="empty">مفيش طلبات مستنية</div>';
+    pending.forEach(function (r) {
+      out += '<div class="card"><div class="card-head"><h3>' + UI.esc(r.label || (r.kind === 'cancel' ? 'مسح' : 'تعديل')) + '</h3>' +
+        '<span class="badge warn">' + (r.kind === 'cancel' ? 'مسح' : 'تعديل') + '</span></div>' +
+        '<div class="kv"><span class="muted">النوع</span><b>' + UI.esc(r.table) + '</b></div>' +
+        (r.reason ? '<div class="note">' + UI.esc(r.reason) + '</div>' : '') +
+        '<div class="btn-row"><button class="btn primary sm" data-id="' + r.id + '" onclick="Screens.approveReq(this.dataset.id)">موافقة</button>' +
+        '<button class="btn ghost sm" data-id="' + r.id + '" onclick="Screens.rejectReq(this.dataset.id)">رفض</button></div></div>';
+    });
+    if (done.length) {
+      out += '<div class="card"><div class="card-head"><h3>اتقرر فيها</h3></div>';
+      done.forEach(function (r) {
+        out += '<div class="row"><div class="grow"><div class="t1">' + UI.esc(r.label || r.table) + '</div>' +
+          '<div class="t2">' + (r.status === 'approved' ? 'اتوافق' : 'اترفض') + ' · ' + UI.dateTime(r.at) + '</div></div></div>';
+      });
+      out += '</div>';
+    }
+    return out;
+  };
+
   /* ---------- المزيد ---------- */
   S.more = function () {
     var u = Store.currentUser();
@@ -512,13 +573,20 @@
         '<div class="nm"><b>' + it[2] + '</b></div>' + I('next', 'go') + '</a>';
     });
     if (Store.isAdmin(u)) {
-      out += '<a class="li" href="#/reports"><span class="code">' + I('chart') + '</span><div class="nm"><b>التقارير</b></div>' + I('next', 'go') + '</a>' +
+      var pend = Store.pendingRequests ? Store.pendingRequests().length : 0;
+      out += '<a class="li" href="#/requests"><span class="code">' + I('check') + '</span><div class="nm"><b>الطلبات</b>' +
+        (pend ? '<small>' + pend + ' طلب مستني موافقتك</small>' : '<small>مفيش طلبات مستنية</small>') + '</div>' + I('next', 'go') + '</a>' +
+        '<a class="li" href="#/reports"><span class="code">' + I('chart') + '</span><div class="nm"><b>التقارير</b></div>' + I('next', 'go') + '</a>' +
         '<a class="li" href="#/perms"><span class="code">' + I('users') + '</span><div class="nm"><b>الموظفين والصلاحيات</b></div>' + I('next', 'go') + '</a>' +
         '<a class="li" href="#/audit"><span class="code">' + I('clock') + '</span><div class="nm"><b>السجل</b></div>' + I('next', 'go') + '</a>';
     }
-    out += '<a class="li" href="#/exams"><span class="code">' + I('star') + '</span><div class="nm"><b>الامتحانات</b><small>امتحان لكل مجموعة أو شامل</small></div>' + I('next', 'go') + '</a>' +
-      '<a class="li" href="#/cards"><span class="code">' + I('qr') + '</span><div class="nm"><b>طباعة كروت الطلاب</b><small>ورقة كروت فيها الـQR</small></div>' + I('next', 'go') + '</a>' +
-      '<a class="li" href="#/settings"><span class="code">' + I('gear') + '</span><div class="nm"><b>الإعدادات</b></div>' + I('next', 'go') + '</a>';
+    if (Store.can(u, 'grades')) {
+      out += '<a class="li" href="#/exams"><span class="code">' + I('star') + '</span><div class="nm"><b>الامتحانات</b><small>امتحان لكل مجموعة أو شامل</small></div>' + I('next', 'go') + '</a>';
+    }
+    if (Store.can(u, 'students')) {
+      out += '<a class="li" href="#/cards"><span class="code">' + I('qr') + '</span><div class="nm"><b>طباعة كروت الطلاب</b><small>ورقة كروت فيها الـQR</small></div>' + I('next', 'go') + '</a>';
+    }
+    out += '<a class="li" href="#/settings"><span class="code">' + I('gear') + '</span><div class="nm"><b>الإعدادات</b></div>' + I('next', 'go') + '</a>';
     out += '</div>';
     return out;
   };
