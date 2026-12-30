@@ -8,6 +8,7 @@
     { re: /^\/home$/, fn: 'home', part: null, tab: 'home', title: 'الرئيسية' },
     { re: /^\/students$/, fn: 'students', part: 'students', tab: 'students', title: 'الطلاب' },
     { re: /^\/student\/(.+)$/, fn: 'student', part: 'students', title: 'كرت الطالب' },
+    { re: /^\/edit\/(.+)$/, fn: 'studentEdit', part: 'students', title: 'تعديل الطالب' },
     { re: /^\/grades\/(.+)$/, fn: 'grades', part: 'grades', title: 'الدرجات' },
     { re: /^\/qr\/(.+)$/, fn: 'qr', part: 'students', title: 'كود الطالب' },
     { re: /^\/scan$/, fn: 'scan', part: 'students', title: 'مسح الكود' },
@@ -95,6 +96,7 @@
           '<a class="btn ghost" href="#/home">رجوع للرئيسية</a>';
       } else {
         if (route.fn === 'student') params.code = m.params[0];
+        if (route.fn === 'studentEdit') params.code = m.params[0];
         if (route.fn === 'grades' || route.fn === 'qr') params.code = m.params[0];
         if (route.fn === 'exam') params.id = m.params[0];
         if (route.fn === 'students') { params.q = p.q.q || ''; params.group = p.q.group || ''; }
