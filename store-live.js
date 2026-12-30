@@ -326,10 +326,13 @@
     messageText: function (code, kind) {
       var r = this.student(code); if (!r) return '';
       var s = r.student, st = r.stats, m = r.money;
+      var first = s.name.split(' ')[0];
+      var attStu = st.total ? ('حضورك ' + (st.pct === null ? '—' : st.pct + '%') + ' (' + st.present + ' حاضر من ' + st.total + ').\n') : 'لسه مسجلناش حضور ليك.\n';
+      var attPar = st.total ? ('حضور ' + first + ' ' + (st.pct === null ? '—' : st.pct + '%') + '، وغياب ' + st.absent + ' حصة.\n') : ('لسه مفيش حضور متسجل لـ ' + first + '.\n');
       if (kind === 'student') {
-        return 'أهلاً ' + s.name.split(' ')[0] + ' 👋\n' + 'حضورك ' + (st.pct === null ? '—' : st.pct + '%') + ' (' + st.present + ' حاضر من ' + st.total + ').\n' + (r.grades.avg ? 'متوسط درجاتك ' + r.grades.avg.toFixed(1) + ' من 20.\n' : '') + (m.open > 0 ? 'فاضل عليك ' + m.open + ' ج.م.\n' : '') + 'أي حاجة محتاجها كلّمني.';
+        return 'أهلاً ' + first + ' 👋\n' + attStu + (r.grades.avg ? 'متوسط درجاتك ' + r.grades.avg.toFixed(1) + ' من 20.\n' : '') + (m.open > 0 ? 'فاضل عليك ' + m.open + ' ج.م.\n' : '') + 'أي حاجة محتاجها كلّمني.';
       }
-      return 'أهلاً ولي أمر ' + s.name + '،\n' + 'حضور ' + s.name.split(' ')[0] + ' ' + (st.pct === null ? '—' : st.pct + '%') + '، وغياب ' + st.absent + ' حصة.\n' + (m.open > 0 ? 'فاضل ' + m.open + ' ج.م.\n' : 'الاشتراك مسدد.\n') + 'لو في أي استفسار أنا موجود.';
+      return 'أهلاً ولي أمر ' + s.name + '،\n' + attPar + (m.open > 0 ? 'فاضل ' + m.open + ' ج.م.\n' : 'الاشتراك مسدد.\n') + 'لو في أي استفسار أنا موجود.';
     },
     exams: function () { return (DB.exams || []).slice(); },
 
