@@ -152,6 +152,9 @@
         UI.money(m.open) + '</div></div><div class="end"><span class="chip ok sm">مدفوع</span></div></div>';
     }
     if (m.perSession) out += '<div class="note">الحساب بالحصة: ' + UI.money(m.unit) + ' ج.م × ' + m.attended + ' حصة = ' + UI.money(m.due) + ' ج.م</div>';
+    if (!m.perSession && (Store.isAdmin(Store.currentUser()) || Store.can(Store.currentUser(), 'payments'))) {
+      out += '<div class="btn-row" style="margin-top:10px"><button class="btn ghost sm" data-code="' + s.code + '" onclick="Screens.sellPackage(this.dataset.code)">بيع باكدج</button></div>';
+    }
     out += '</div>';
 
     out += '<div class="card"><div class="card-head"><h3>الغياب والتعويض</h3>' +
@@ -187,7 +190,7 @@
       '</select></label>' +
       '<label class="field"><span>الصف</span><input class="input" id="e_grade" value="' + esc(s.grade) + '"></label>' +
       '<label class="field"><span>نظام الدفع</span><select class="input" id="e_pay">' +
-      '<option value="monthly" ' + (s.paySystem === 'session' ? '' : 'selected') + '>شهري</option>' +
+      '<option value="monthly" ' + (s.paySystem === 'session' ? '' : 'selected') + '>باكدج شهري</option>' +
       '<option value="session" ' + (s.paySystem === 'session' ? 'selected' : '') + '>بالحصة</option></select></label>' +
       '<label class="field"><span>سعر خاص (اختياري)</span><input class="input" id="e_price" inputmode="numeric" value="' +
       (s.customPrice === null || s.customPrice === undefined ? '' : s.customPrice) + '" placeholder="فاضية = السعر العام"></label>' +
@@ -249,6 +252,27 @@
     });
   };
 
+  S.sellPackage = function (code) {
+    var cfg = Store.settings();
+    UI.sheet('<h3>بيع باكدج</h3><div class="muted small" style="margin-bottom:10px">باكدج حصص في الشهر. كل حصة حضور بتتخصم من حصص الباكدج.</div>' +
+      '<label class="field"><span>عدد الحصص</span><input class="input" id="pk_sessions" inputmode="numeric" value="4"></label>' +
+      '<label class="field"><span>السعر (ج.م)</span><input class="input" id="pk_amount" inputmode="numeric" value="' + cfg.monthPrice + '"></label>' +
+      '<label class="field"><span>طريقة الدفع</span><select class="input" id="pk_method"><option>كاش</option><option>فودافون كاش</option><option>إنستاباي</option><option>تحويل بنكي</option><option>فيزا</option></select></label>' +
+      '<label class="field"><span>رقم الإيصال (اختياري)</span><input class="input" id="pk_receipt"></label>' +
+      '<button class="btn primary" data-code="' + code + '" onclick="Screens.savePackage(this.dataset.code)">تم البيع</button>');
+  };
+  S.savePackage = function (code) {
+    var sessions = Number((document.getElementById('pk_sessions') || {}).value || 4);
+    var amount = Number((document.getElementById('pk_amount') || {}).value || 0);
+    if (!amount) return UI.toast('اكتب سعر الباكدج');
+    UI.toast('بنحفظ…');
+    Store.sellPackage(code, amount, sessions,
+      (document.getElementById('pk_method') || {}).value || 'كاش',
+      ((document.getElementById('pk_receipt') || {}).value || '').trim())
+      .then(function () { UI.closeSheet(); UI.toast('اتسجل الباكدج والدفعة'); App.render(); })
+      .catch(function (e) { UI.toast('مش عارفين نحفظ: ' + (e && e.message ? e.message : '')); });
+  };
+
   S.studentNew = function () {
     var groups = Store.allGroups();
     return '<a class="back" href="#/students">' + I('back') + ' كل الطلاب</a>' +
@@ -260,7 +284,7 @@
       groups.map(function (g) { return '<option>' + UI.esc(g.name) + '</option>'; }).join('') + '</select></label>' +
       '<label class="field"><span>الصف</span><input class="input" id="f_grade" value="تالته ثانوي"></label>' +
       '<label class="field"><span>نظام الدفع</span><select class="input" id="f_pay">' +
-      '<option value="monthly">شهري</option><option value="session">بالحصة</option></select></label>' +
+      '<option value="monthly">باكدج شهري</option><option value="session">بالحصة</option></select></label>' +
       '<label class="field"><span>سعر خاص (اختياري)</span><input class="input" id="f_price" inputmode="numeric" placeholder="فاضية = السعر العام"></label>' +
       '<button class="btn primary" onclick="Screens.saveNewStudent()">حفظ الطالب</button></div>';
   };
