@@ -424,7 +424,7 @@
         }).join('') + '</div>' +
         '<div class="t2 muted" style="margin-top:8px">' + on + ' مفعّلة · ' + (PARTS.length - on) + ' مقفولة</div>' +
         (isA ? '<div class="note">هو الوحيد اللي بيضيف مساعدين ويوافق على طلبات التعديل.</div>' :
-          '<div class="note">النطاق: ' + ((u.scope || {}).type === 'all' ? 'كل المجموعات' : ((u.scope || {}).groups || []).join('، ')) +
+          '<div class="note">النطاق: ' + ((u.scope || {}).type === 'all' ? 'كل المجموعات' : ((u.scope || {}).type === 'none' ? 'مفيش مجموعات — مش هيشوف حاجة' : ((u.scope || {}).groups || []).join('، '))) +
           ' · المستوى: ' + (LEVELS.filter(function (l) { return l.key === u.level; })[0] || {}).label +
           '</div><div class="btn-row"><button class="btn ghost sm" data-email="' + UI.esc(u.email) + '" onclick="Screens.editUser(this.dataset.email)">تعديل</button>' +
           '<button class="btn ghost sm" data-email="' + UI.esc(u.email) + '" onclick="Screens.delUser(this.dataset.email)">حذف</button></div>') +
