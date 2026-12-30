@@ -373,7 +373,9 @@
     var groups = Store.allGroups();
     UI.sheet('<h3>' + (email ? 'تعديل ' + u.name : 'إضافة مساعد') + '</h3>' +
       '<label class="field"><span>الاسم</span><input class="input" id="u_name" value="' + u.name + '"></label>' +
-      '<label class="field"><span>إيميل Google</span><input class="input" id="u_email" value="' + u.email + '" ' + (email ? 'readonly' : '') + '></label>' +
+      '<label class="field"><span>الإيميل</span><input class="input" id="u_email" value="' + u.email + '" ' + (email ? 'readonly' : '') + '></label>' +
+      (email ? '' : '<label class="field"><span>باسورد الحساب (8 حروف على الأقل)</span><input class="input" type="password" id="u_pass" autocomplete="new-password"></label>' +
+        '<div class="note" style="margin-bottom:10px">الحساب بيتعمل هنا على طول. ابعت الباسورد للمساعد بنفسك، واول ما يدخل يقدر يغيّره من الإعدادات.</div>') +
       '<div class="muted small" style="margin:8px 0 6px">الأجزاء</div>' +
       '<div class="chips" id="u_parts">' + PARTS.map(function (p) {
         var has = (u.parts || []).indexOf(p.key) !== -1;
@@ -418,8 +420,20 @@
       level: level ? level.l : 'view'
     };
     if (!u.email || !u.name) return UI.toast('الاسم والإيميل مطلوبين');
-    Store.saveUser(u);
-    UI.closeSheet(); UI.toast('اتحفظت الصلاحيات'); App.render();
+    var passEl = document.getElementById('u_pass');
+    var pass = passEl ? passEl.value : '';
+    var isNew = !email;
+    if (isNew && (!pass || pass.length < 8)) return UI.toast('اكتب باسورد 8 حروف على الأقل');
+    var done = function () {
+      Store.saveUser(u).then(function () {
+        UI.closeSheet(); UI.toast(isNew ? 'اتعمل الحساب والصلاحيات' : 'اتحفظت الصلاحيات'); App.render();
+      }).catch(function (e) { UI.toast('مش عارفين نحفظ: ' + (e && e.message ? e.message : '')); });
+    };
+    if (!isNew) return done();
+    UI.toast('بنعمل الحساب…');
+    SB.callFunction('admin-set-password', { email: u.email, password: pass, full_name: u.name })
+      .then(done)
+      .catch(function (e) { UI.toast('مش عارفين نعمل الحساب: ' + (e && e.message ? e.message : '')); });
   };
   S.delUser = function (email) {
     UI.sheet('<h3>حذف مساعد</h3><div class="muted small" style="margin-bottom:12px">هيتشال حسابه من البرنامج. السجل بيفضل زي ما هو.</div>' +
