@@ -88,6 +88,18 @@
   }
   function remove(table, qs) { return rest('/' + table + '?' + qs, { method: 'DELETE' }); }
 
+  async function callFunction(name, body) {
+    await ensure();
+    var res = await fetch(URL + '/functions/v1/' + name, {
+      method: 'POST',
+      headers: { apikey: KEY, Authorization: 'Bearer ' + session.access_token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(body || {})
+    });
+    var data = await res.json().catch(function () { return {}; });
+    if (!res.ok) { var e = new Error(data.error || ('HTTP ' + res.status)); e.status = res.status; throw e; }
+    return data;
+  }
+
   window.SB = {
     isLive: isLive,
     url: function () { return URL; },
@@ -95,6 +107,6 @@
     user: function () { return session && session.user; },
     signIn: signIn,
     signOut: function () { session = null; save(null); },
-    select: select, insert: insert, update: update, remove: remove
+    select: select, insert: insert, update: update, remove: remove, callFunction: callFunction
   };
 })();
