@@ -336,8 +336,8 @@
       '<div class="kv"><span class="muted">الإيميل</span><b>' + u.email + '</b></div>' +
       '<div class="kv"><span class="muted">الدور</span><b>' + (Store.isAdmin(u) ? 'أدمن — صاحب المكان' : 'مساعد') + '</b></div>' +
       '<div class="btn-row"><button class="btn ghost" onclick="App.logout()">خروج</button>' +
-      '<button class="btn ghost" onclick="Screens.resetDemo()">رجّع البيانات التجريبية</button></div></div>';
-    out += '<div class="note">البرنامج لسه على <b>بيانات تجريبية</b> في المتصفح. أول ما تتحدد قاعدة البيانات، الأرقام دي هتتبدل ببياناتك الحقيقية.</div>';
+      (window.SB && SB.isLive() ? '' : '<button class="btn ghost" onclick="Screens.resetDemo()">رجّع البيانات التجريبية</button>') + '</div></div>';
+    out += '<div class="note">البيانات دي حقيقية ومحفوظة في قاعدة بياناتك، وأي تعديل بيتسجل في السجل باسمك.</div>';
     return out;
   };
   S.saveSettings = function () {
