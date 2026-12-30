@@ -21,6 +21,7 @@
     { re: /^\/payments$/, fn: 'payments', part: 'payments', tab: 'money', title: 'المدفوعات' },
     { re: /^\/payfollow$/, fn: 'payfollow', part: 'payfollow', title: 'متابعة الدفع' },
     { re: /^\/messages$/, fn: 'messages', part: 'messages', title: 'الرسائل' },
+    { re: /^\/messages\/(.+)$/, fn: 'messages', part: 'messages', title: 'الرسائل' },
     { re: /^\/contact$/, fn: 'contact', part: 'contact', title: 'متابعة التواصل' },
     { re: /^\/groups$/, fn: 'groups', part: 'students', title: 'المجموعات' },
     { re: /^\/reports$/, fn: 'reports', admin: true, title: 'التقارير' },
@@ -100,7 +101,7 @@
         if (route.fn === 'attendance') { params.group = p.q.group || ''; params.date = p.q.date || ''; }
         if (route.fn === 'payments') params.code = p.q.code || '';
         if (route.fn === 'cards') params.group = p.q.group || '';
-        if (route.fn === 'messages') params.code = p.q.code || '';
+        if (route.fn === 'messages') params.code = (m.params && m.params[0]) || p.q.code || '';
         try {
           view.innerHTML = S[route.fn](params);
         } catch (err) {
