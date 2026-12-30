@@ -40,12 +40,27 @@
         ['حاضر', 'غائب', 'معتذر'].map(function (st) {
           var cls = r.status === st ? (st === 'حاضر' ? 'ok' : st === 'غائب' ? 'no' : 'warn') : '';
           return '<button class="chip ' + cls + ' sm" onclick="Screens.setStatus(' + i + ',\'' + st + '\')">' + st + '</button>';
-        }).join('') + '</div></div>';
+        }).join('') +
+        (r.id && Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" onclick="Screens.delAtt(\'' + r.id + '\',\'' + r.name + '\')">مسح</button>' : '') + '</div></div>';
     });
     out += '</div>';
     out += '<div class="note">أي غياب بيتسجل لوحده في «الغياب والتعويضات»، ولو الطالب وصل 3 غياب من غير تعويض بيطلع «متابعة عاجلة».</div>';
     out += '<div style="margin-top:12px"><button class="btn primary" onclick="Screens.saveAtt(\'' + group + '\',\'' + date + '\')">حفظ حضور ' + group + '</button></div>';
     return out;
+  };
+
+  S.delPay = function (id, name) {
+    UI.confirmSheet('مسح الدفعة؟', 'هتتشال دفعة ' + name + ' من السجل والحساب يرجع زي ما كان.', function () {
+      Store.deletePayment(id).then(function () { UI.toast('اتمسحت الدفعة'); })
+        .catch(function (e) { UI.toast('مش عارفين نمسح: ' + (e && e.message ? e.message : '')); });
+    });
+  };
+
+  S.delAtt = function (id, name) {
+    UI.confirmSheet('مسح الحضور؟', 'هيتشال تسجيل حضور ' + name + ' للحصة دي.', function () {
+      Store.deleteAttendance(id).then(function () { UI.toast('اتمسح الحضور'); })
+        .catch(function (e) { UI.toast('مش عارفين نمسح: ' + (e && e.message ? e.message : '')); });
+    });
   };
 
   S.attChange = function (group, date) {
@@ -144,7 +159,8 @@
     rows.slice(0, 30).forEach(function (p) {
       out += '<div class="li" onclick="location.hash=\'#/student/' + p.code + '\'"><div class="code num">' + p.code + '</div>' +
         '<div class="nm"><b>' + p.name + '</b><small>' + p.month + ' · ' + (p.method || 'كاش') + ' · ' + UI.niceDate(p.date) + '</small></div>' +
-        '<div class="end"><b class="num">' + UI.money(p.amount) + '</b></div></div>';
+        '<div class="end"><b class="num">' + UI.money(p.amount) + '</b></div>' +
+        (Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" onclick="event.stopPropagation();Screens.delPay(\'' + p.id + '\',\'' + p.name + '\')">مسح</button>' : '') + '</div>';
     });
     out += '</div>';
     return out;
