@@ -72,7 +72,7 @@
       out += '<div class="row"><div class="grow"><div class="t1">' + UI.esc(r.name) + '</div><div class="t2">' + UI.esc(r.group) + ' · كود ' + r.code + '</div></div>' +
         '<div class="end" style="display:flex;gap:6px;align-items:center">' +
         '<input class="input" style="width:74px;padding:7px 8px;text-align:center" inputmode="numeric" value="' +
-        (r.score === null || r.score === undefined ? '' : r.score) + '" onchange="Screens.setExamScore(this.dataset.exam, this.dataset.code, this.value)">' +
+        (r.score === null || r.score === undefined ? '' : r.score) + '" data-exam="' + UI.esc(e.id) + '" data-code="' + UI.esc(r.code) + '" onchange="Screens.setExamScore(this.dataset.exam, this.dataset.code, this.value)">' +
         '<span class="dim small">/ ' + e.max + '</span></div></div>';
     });
     out += '<div class="note">الدرجة بتتحفظ أول ما تكتبها وتخرج من الخانة. الفاضي معناه لسه ما اتسجلش.</div></div>';
@@ -81,8 +81,10 @@
 
 
   S.setExamScore = function (examId, code, value) {
-    Store.saveExamGrade(examId, code, value === '' ? null : Number(value)).then(function () {
-      UI.toast('اتحفظت');
+    if (!examId || !code) return UI.toast('مش عارفين نسجّل الدرجة — حدّث الصفحة وجرّب تاني');
+    Store.saveExamGrade(examId, code, value === '' ? null : Number(value)).then(function (ok) {
+      if (ok) UI.toast('اتحفظت');
+      else UI.toast('الدرجة ما اتحفظتش — جرّب تاني');
     }).catch(function (err) { UI.toast('مش عارفين نحفظ: ' + (err && err.message ? err.message : '')); });
   };
 })();
