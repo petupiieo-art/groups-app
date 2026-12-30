@@ -6,7 +6,7 @@
   if (!window.SB || !SB.isLive()) return;
 
   var DB = {
-    students: [], groups: [], attendance: [], grades: [], payments: [],
+    students: [], groups: [], attendance: [], grades: [], payments: [], dues: [], requests: [],
     users: [], settings: {}, log: [], session: null, loaded: false
   };
   var MAP = {}; // code -> student id, group name -> id
@@ -44,7 +44,9 @@
       want('staff') ? SB.select('staff', 'select=*,permissions(part,level),staff_groups(group_id)') : null,
       want('settings') ? SB.select('settings', 'select=key,value') : null,
       want('log') ? SB.select('audit_log', 'select=*&order=at.desc&limit=60') : null,
-      want('exams') ? SB.select('exams', 'select=*,exam_groups(group_id),grades(student_id)&order=exam_date.desc') : null
+      want('exams') ? SB.select('exams', 'select=*,exam_groups(group_id),grades(student_id)&order=exam_date.desc') : null,
+      want('requests') ? SB.select('requests', 'select=*&order=created_at.desc&limit=100') : null,
+      want('dues') ? SB.select('dues', 'select=*') : null
     ]);
 
     if (want('groups')) DB.groups = (res[0] || []).map(function (g) {
@@ -53,7 +55,8 @@
 
     if (want('students')) DB.students = (res[1] || []).map(function (s) {
       var g = DB.groups.filter(function (x) { return x.id === s.group_id; })[0];
-      return { id: s.id, code: s.code, name: s.name, phone: s.phone || '', parent: s.parent_phone || '', grade: s.grade || '', group: g ? g.name : '', groupId: s.group_id, joined: s.joined_on, status: s.status };
+      return { id: s.id, code: s.code, name: s.name, phone: s.phone || '', parent: s.parent_phone || '', grade: s.grade || '', group: g ? g.name : '', groupId: s.group_id, joined: s.joined_on, status: s.status,
+        paySystem: s.pay_system || 'monthly', customPrice: s.custom_price === null || s.custom_price === undefined ? null : num(s.custom_price) };
     });
 
     if (want('attendance')) DB.attendance = (res[2] || []).map(function (a) {
@@ -98,6 +101,14 @@
         details: e.details || '', groups: names, graded: (e.grades || []).length };
     });
 
+    if (want('requests')) DB.requests = (res[9] || []).map(function (r) {
+      var pl = r.payload || {};
+      return { id: r.id, kind: r.kind, table: r.target_table, targetId: r.target_id, payload: pl, label: pl.label || '', reason: r.reason || '', status: r.status, by: r.requested_by, at: r.created_at };
+    });
+    if (want('dues')) DB.dues = (res[10] || []).map(function (d) {
+      return { id: d.id, student_id: d.student_id, period: d.period, kind: d.kind, amount: num(d.amount), sessions_total: d.sessions_total, sessions_used: d.sessions_used };
+    });
+
     if (want('log')) DB.log = (res[7] || []).map(function (l) { return { id: l.id, at: l.at || '', by: l.actor_email || '', email: l.actor_email, action: l.action, detail: l.detail || '' }; });
     DB.loaded = true;
     buildMaps();
@@ -131,6 +142,41 @@
         var u = myUser();
         await SB.insert('audit_log', [{ actor_email: u ? u.email : (SB.user() || {}).email, action: action, detail: detail || '' }]);
       } catch (e2) { /* السجل مايوقفش الشغل */ }
+    }
+  }
+
+  // فلوس الطالب: سعر خاص لو موجود، وإلا سعر الحصة لنظام «بالحصة»، وإلا الشهري.
+  // ولو في مستحق متسجل في جدول dues للشهر ده، هو اللي بيحكم. والباكدج بيتحسب بالحصص الباقية.
+  function monthAttended(code) {
+    var mk = monthKey();
+    return DB.attendance.filter(function (a) {
+      return String(a.code) === String(code) && a.status === 'حاضر' && String(a.date || '').slice(0, 7) === mk;
+    }).length;
+  }
+  function duesFor(s) {
+    var mk = monthKey();
+    var rows = (DB.dues || []).filter(function (d) { return String(d.student_id) === String(s.id); });
+    var monthly = rows.filter(function (d) { return d.kind === 'monthly' && d.period === mk; })[0] || null;
+    var pkg = rows.filter(function (d) { return d.kind === 'package' && (num(d.sessions_total) - num(d.sessions_used)) > 0; })[0] || null;
+    var perSession = s.paySystem === 'session';
+    var unit = (s.customPrice !== null && s.customPrice !== undefined && s.customPrice > 0)
+      ? num(s.customPrice) : (perSession ? num(DB.settings.sessionPrice) : num(DB.settings.monthPrice));
+    var attended = monthAttended(s.code);
+    var amount = monthly ? num(monthly.amount) : (perSession ? unit * attended : unit);
+    return { monthly: monthly, pkg: pkg, perSession: perSession, unit: unit, amount: amount, attended: attended };
+  }
+
+  async function applyRequest(r) {
+    var ch = (r.payload && r.payload.changes) || null;
+    if (r.table === 'payments') {
+      if (ch && Object.keys(ch).length) await SB.update('payments', 'id=eq.' + r.targetId, ch);
+      else await SB.remove('payments', 'id=eq.' + r.targetId);
+    } else if (r.table === 'attendance') {
+      await SB.remove('attendance', 'id=eq.' + r.targetId);
+    } else if (r.table === 'grades') {
+      await SB.remove('grades', 'id=eq.' + r.targetId);
+    } else if (r.table === 'students' && ch) {
+      await SB.update('students', 'id=eq.' + r.targetId, ch);
     }
   }
 
@@ -179,19 +225,27 @@
       var excused = a.filter(function (x) { return x.status === 'معتذر'; }).length;
       var total = a.length;
       var mk = monthKey();
-      var p = DB.payments.filter(function (x) { return String(x.code) === String(code) && payMonth(x) === mk; });
+      var p = DB.payments.filter(function (x) { return String(x.code) === String(code) && payMonth(x) === mk; })
+        .sort(function (a, b) { return String(b.date) < String(a.date) ? -1 : String(b.date) > String(a.date) ? 1 : 0; });
       var paid = p.reduce(function (t, x) { return t + num(x.amount); }, 0);
-      var due = num(DB.settings.monthPrice);
+      var dd = duesFor(s);
+      var due = dd.amount;
+      var pkgLeft = dd.pkg ? Math.max(0, num(dd.pkg.sessions_total) - num(dd.pkg.sessions_used)) : null;
+      var pkgTotal = dd.pkg ? num(dd.pkg.sessions_total) : null;
+      var openAmt = pkgLeft !== null ? 0 : Math.max(0, due - paid);
       var g = DB.grades.filter(function (x) { return String(x.code) === String(code); });
-      var sessions = g.filter(function (x) { return x.kind === 'session'; });
-      var full = g.filter(function (x) { return x.kind === 'full'; });
+      var sessions = g.filter(function (x) { return x.kind === 'session'; })
+        .sort(function (a, b) { return String(b.date) < String(a.date) ? -1 : String(b.date) > String(a.date) ? 1 : 0; });
+      var full = g.filter(function (x) { return x.kind === 'full'; })
+        .sort(function (a, b) { return String(b.date) < String(a.date) ? -1 : String(b.date) > String(a.date) ? 1 : 0; });
       var makeups = g.filter(function (x) { return x.kind === 'makeup'; }).length;
       var openAbsences = Math.max(0, absent - makeups);
       var avg = sessions.length ? sessions.reduce(function (t, x) { return t + num(x.score); }, 0) / sessions.length : null;
       return {
         student: s,
         stats: { present: present, absent: absent, excused: excused, makeups: makeups, openAbsences: openAbsences, total: total, pct: total ? Math.round((present / total) * 100) : null, rows: a },
-        money: { paid: paid, rows: p, due: due, open: Math.max(0, due - paid), monthsPaid: {} },
+        money: { paid: paid, rows: p, due: due, open: openAmt, monthsPaid: {},
+          pkgLeft: pkgLeft, pkgTotal: pkgTotal, perSession: dd.perSession, unit: dd.unit, attended: dd.attended },
         grades: { sessions: sessions, full: full, avg: avg, pct: avg === null ? null : Math.round((avg / (sessions[0] ? sessions[0].max : 20)) * 100) }
       };
     },
@@ -200,10 +254,9 @@
       var u = myUser(), self = this;
       var st = DB.students.filter(function (s) { return self.inScope(u, s.group); });
       var groups = DB.groups.filter(function (g) { return self.inScope(u, g.name); });
-      var expected = st.length * num(DB.settings.monthPrice);
       var mk = monthKey();
-      var collected = 0;
-      st.forEach(function (s) { DB.payments.forEach(function (p) { if (String(p.code) === String(s.code) && payMonth(p) === mk) collected += num(p.amount); }); });
+      var expected = 0, collected = 0;
+      st.forEach(function (s) { var r = self.student(s.code); expected += r.money.paid + r.money.open; collected += r.money.paid; });
       var att = DB.attendance.filter(function (a) { return st.some(function (s) { return String(s.code) === String(a.code); }); });
       var present = att.filter(function (a) { return a.status === 'حاضر'; }).length;
       var pct = att.length ? Math.round((present / att.length) * 100) : null;
@@ -217,7 +270,7 @@
       st.forEach(function (s) {
         var r = self.student(s.code);
         if (r.stats.openAbsences >= num(DB.settings.alertAfter)) absentCount++;
-        if (r.money.paid === 0) unpaidCount++;
+        if (r.money.open > 0) unpaidCount++;
       });
       var todayName = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][new Date().getDay()];
       var todaySessions = groups.filter(function (g) { return g.day === todayName; }).map(function (g) {
@@ -228,9 +281,8 @@
         var ss = st.filter(function (s) { return s.group === g.name; });
         var a = DB.attendance.filter(function (x) { return x.group === g.name; });
         var pr = a.filter(function (x) { return x.status === 'حاضر'; }).length;
-        var paid = 0;
-        ss.forEach(function (s) { DB.payments.forEach(function (p) { if (String(p.code) === String(s.code) && payMonth(p) === mk) paid += num(p.amount); }); });
-        var exp = ss.length * num(DB.settings.monthPrice);
+        var paid = 0, exp = 0;
+        ss.forEach(function (s) { var r = self.student(s.code); paid += r.money.paid; exp += r.money.paid + r.money.open; });
         return { name: g.name, students: ss.length, pct: a.length ? Math.round((pr / a.length) * 100) : null, collected: paid, expected: exp, share: exp ? Math.round((paid / exp) * 100) : 0 };
       });
       return { students: st.length, groups: groups.length, expected: expected, collected: collected, open: Math.max(0, expected - collected), collectPct: expected ? Math.round((collected / expected) * 100) : 0, attendPct: pct, follow: follow.slice(0, 6), followCount: follow.length, absentCount: absentCount, unpaidCount: unpaidCount, todaySessions: todaySessions, perGroup: perGroup, month: monthLabel() };
@@ -290,8 +342,10 @@
 
     saveStudent: async function (s) {
       var gid = DB.groupIds[s.group];
-      if (s.id) await SB.update('students', 'id=eq.' + s.id, { name: s.name, phone: s.phone, parent_phone: s.parent, grade: s.grade, group_id: gid });
-      else await SB.insert('students', [{ code: s.code, name: s.name, phone: s.phone, parent_phone: s.parent, grade: s.grade, group_id: gid, joined_on: s.joined }]);
+      var price = (s.customPrice === '' || s.customPrice === null || s.customPrice === undefined) ? null : num(s.customPrice);
+      var sys = s.paySystem === 'session' ? 'session' : 'monthly';
+      if (s.id) await SB.update('students', 'id=eq.' + s.id, { name: s.name, phone: s.phone, parent_phone: s.parent, grade: s.grade, group_id: gid, pay_system: sys, custom_price: price });
+      else await SB.insert('students', [{ code: s.code, name: s.name, phone: s.phone, parent_phone: s.parent, grade: s.grade, group_id: gid, joined_on: s.joined, pay_system: sys, custom_price: price }]);
       logWrite('حفظ طالب', s.name);
       await refresh(['students', 'log']);
       return true;
@@ -344,11 +398,10 @@
 
     payments: function () { var u = myUser(), self = this; var codes = DB.students.filter(function (s) { return self.inScope(u, s.group); }).map(function (s) { return String(s.code); }); return DB.payments.filter(function (p) { return codes.indexOf(String(p.code)) !== -1; }); },
     payFollow: function () {
-      var self = this, mk = monthKey();
+      var self = this;
       return this.students().map(function (s) {
-        var paid = 0; DB.payments.forEach(function (p) { if (String(p.code) === String(s.code) && payMonth(p) === mk) paid += num(p.amount); });
-        var due = num(DB.settings.monthPrice);
-        return { code: s.code, name: s.name, group: s.group, due: due, paid: paid, open: Math.max(0, due - paid) };
+        var m = self.student(s.code).money;
+        return { code: s.code, name: s.name, group: s.group, due: m.due, paid: m.paid, open: m.open, pkgLeft: m.pkgLeft };
       }).sort(function (a, b) { return b.open - a.open; });
     },
     attendanceLog: function () { return DB.attendance.slice().sort(function (a, b) { return a.date < b.date ? 1 : -1; }); },
@@ -417,7 +470,7 @@
 
     saveExamGrade: async function (examId, code, score) {
       var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
-      if (!s) return false;
+      if (!s) throw new Error('مفيش طالب بالكود ده');
       var ex = (DB.exams || []).filter(function (x) { return String(x.id) === String(examId); })[0];
       await SB.remove('grades', 'exam_id=eq.' + examId + '&student_id=eq.' + s.id);
       if (score !== null && score !== undefined && score !== '') {
@@ -456,6 +509,23 @@
       await SB.remove('attendance', 'id=eq.' + id);
       await logWrite('مسح حضور', (a.name || '') + ' — ' + a.date + ' (' + a.status + ')');
       await refresh(['attendance', 'log']);
+      return true;
+    },
+
+    requests: function () { return (DB.requests || []).slice(); },
+    pendingRequests: function () { return (DB.requests || []).filter(function (r) { return r.status === 'pending'; }); },
+    createRequest: async function (kind, table, targetId, payload, reason) {
+      var u = myUser();
+      await SB.insert('requests', [{ kind: kind, target_table: table, target_id: targetId, payload: payload || {}, reason: reason || '', requested_by: u ? u.id : null }]);
+      await logWrite('طلب ' + (kind === 'cancel' ? 'مسح' : 'تعديل'), (payload && payload.label) || table);
+      await refresh(['requests', 'log']);
+      return true;
+    },
+    decideRequest: async function (req, approve) {
+      if (approve) await applyRequest(req);
+      await SB.update('requests', 'id=eq.' + req.id, { status: approve ? 'approved' : 'rejected', decided_by: (myUser() || {}).id || null, decided_at: new Date().toISOString() });
+      await logWrite(approve ? 'موافقة على طلب' : 'رفض طلب', req.label || req.table);
+      await refresh(['requests', 'payments', 'attendance', 'grades', 'students', 'log']);
       return true;
     },
 
