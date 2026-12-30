@@ -17,10 +17,11 @@
   S.cards = function (params) {
     var groups = Store.groups();
     var group = params.group || (groups[0] && groups[0].name) || '';
-    var list = group ? Store.students('', group) : [];
+    var list = group === '*' ? Store.students('', '') : (group ? Store.students('', group) : []);
     var out = '<div class="page-title">طباعة كروت الطلاب</div><div class="page-sub">كل كارت فيه اسم الطالب وكوده والـQR</div>';
 
-    out += '<div class="chips" style="margin-bottom:12px">' + groups.map(function (g) {
+    out += '<div class="chips" style="margin-bottom:12px">' +
+      '<a class="chip ' + (group === '*' ? 'on' : '') + '" href="#/cards?group=*">الكل</a>' + groups.map(function (g) {
       return '<a class="chip ' + (g.name === group ? 'on' : '') + '" href="#/cards?group=' + encodeURIComponent(g.name) + '">' + g.name + '</a>';
     }).join('') + '</div>';
 
@@ -60,7 +61,7 @@
       '@media print{' +
       '  @page{size:A4;margin:10mm}' +
       '  body{background:#fff!important;color:#000!important}' +
-      '  .tabbar,.btn,.btn-row,.page-sub,.chips,.note,.banner,.back,#mode{display:none!important}' +
+      '  .tabbar,#bar,.btn,.btn-row,.page-sub,.chips,.note,.banner,.back,#mode,.search,.toast,.mask,.sheet{display:none!important}' +
       '  .app{max-width:none;padding:0}' +
       '  .page-title{color:#000;font-size:16px;margin:0 0 8px}' +
       '  .cardsheet{grid-template-columns:repeat(2,1fr);gap:6mm}' +
