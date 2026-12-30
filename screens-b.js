@@ -269,7 +269,7 @@
       '<div class="big num">' + UI.money(d.collected) + '<small>ج.م</small></div>' +
       '<div class="sub">من ' + UI.money(d.expected) + ' · فاضل <b>' + UI.money(d.open) + '</b></div></div>' +
       UI.ring(d.collectPct, { cap: 'التحصيل' }) + '</div>';
-    out += '<div class="card"><div class="card-head"><h3>مجموعة مجموعة</h3></div>';
+    out += '<div class="card"><div class="card-head"><h3>تحصيل المجموعات</h3></div>';
     d.perGroup.forEach(function (g) {
       out += '<div class="row"><div class="grow"><div class="t1">' + g.name + '</div>' +
         '<div class="t2">' + g.students + ' طالب · حضور ' + (g.pct === null ? '—' : g.pct + '%') + '</div></div>' +
