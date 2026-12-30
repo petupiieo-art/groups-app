@@ -177,6 +177,14 @@
   };
 
   /* ---------- الرسائل ---------- */
+  function waNum(p) {
+    var d = String(p || '').replace(/\D/g, '');
+    if (!d) return '';
+    if (d.indexOf('00') === 0) d = d.slice(2);
+    if (d.indexOf('20') === 0 && d.length >= 12) return d;
+    d = d.replace(/^0+/, '');
+    return d ? '20' + d : '';
+  }
   S.messages = function (params) {
     var list = Store.students();
     var code = params.code || (list[0] && list[0].code);
@@ -211,8 +219,9 @@
     var r = Store.student(Store._msgCode);
     var phone = Store._msgKind === 'student' ? r.student.phone : r.student.parent;
     var txt = encodeURIComponent(Store.messageText(Store._msgCode, Store._msgKind));
-    a.href = phone ? 'https://wa.me/2' + String(phone).replace(/^0+/, '') + '?text=' + txt : '#';
-    if (!phone) { a.onclick = function (e) { e.preventDefault(); UI.toast('مفيش رقم مسجل'); }; }
+    var num = waNum(phone);
+    a.href = num ? 'https://wa.me/' + num + '?text=' + txt : '#';
+    if (!num) { a.onclick = function (e) { e.preventDefault(); UI.toast('مفيش رقم مسجل'); }; }
   };
   S.copyMsg = function () {
     var t = document.getElementById('msgtext').textContent;
