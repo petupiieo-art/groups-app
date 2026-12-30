@@ -68,7 +68,7 @@
 
     if (want('payments')) DB.payments = (res[4] || []).map(function (p) {
       var g = DB.groups.filter(function (x) { return x.id === (p.students && p.students.group_id); })[0];
-      return { id: p.id, date: p.paid_on, code: p.students ? p.students.code : '', name: p.students ? p.students.name : '', group: g ? g.name : '', month: MONTH_NAMES[Number(String(p.paid_on || '').slice(5, 7)) - 1] || '', amount: num(p.amount), method: p.method || 'كاش', note: p.note || '', by: '' };
+      return { id: p.id, date: p.paid_on, code: p.students ? p.students.code : '', name: p.students ? p.students.name : '', group: g ? g.name : '', month: MONTH_NAMES[Number(String(p.paid_on || '').slice(5, 7)) - 1] || '', amount: num(p.amount), method: p.method || 'كاش', receipt: p.receipt_no || '', note: p.note || '', by: '' };
     });
 
     if (want('staff')) DB.users = (res[5] || []).map(function (s) {
@@ -185,10 +185,12 @@
       var g = DB.grades.filter(function (x) { return String(x.code) === String(code); });
       var sessions = g.filter(function (x) { return x.kind === 'session'; });
       var full = g.filter(function (x) { return x.kind === 'full'; });
+      var makeups = g.filter(function (x) { return x.kind === 'makeup'; }).length;
+      var openAbsences = Math.max(0, absent - makeups);
       var avg = sessions.length ? sessions.reduce(function (t, x) { return t + num(x.score); }, 0) / sessions.length : null;
       return {
         student: s,
-        stats: { present: present, absent: absent, excused: excused, total: total, pct: total ? Math.round((present / total) * 100) : null, rows: a },
+        stats: { present: present, absent: absent, excused: excused, makeups: makeups, openAbsences: openAbsences, total: total, pct: total ? Math.round((present / total) * 100) : null, rows: a },
         money: { paid: paid, rows: p, due: due, open: Math.max(0, due - paid), monthsPaid: {} },
         grades: { sessions: sessions, full: full, avg: avg, pct: avg === null ? null : Math.round((avg / (sessions[0] ? sessions[0].max : 20)) * 100) }
       };
@@ -208,13 +210,13 @@
       var follow = [];
       st.forEach(function (s) {
         var r = self.student(s.code);
-        if (r.stats.absent >= num(DB.settings.alertAfter)) follow.push({ code: s.code, name: s.name, kind: 'غياب', detail: r.stats.absent + ' غياب', tone: 'red' });
+        if (r.stats.openAbsences >= num(DB.settings.alertAfter)) follow.push({ code: s.code, name: s.name, kind: 'غياب', detail: r.stats.openAbsences + ' غياب', tone: 'red' });
         else if (r.money.open > 0 && r.money.paid === 0) follow.push({ code: s.code, name: s.name, kind: 'فلوس', detail: 'ناقص ' + r.money.due + ' ج.م', tone: 'amber' });
       });
       var absentCount = 0, unpaidCount = 0;
       st.forEach(function (s) {
         var r = self.student(s.code);
-        if (r.stats.absent >= num(DB.settings.alertAfter)) absentCount++;
+        if (r.stats.openAbsences >= num(DB.settings.alertAfter)) absentCount++;
         if (r.money.paid === 0) unpaidCount++;
       });
       var todayName = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'][new Date().getDay()];
@@ -274,13 +276,13 @@
       return true;
     },
 
-    savePayment: async function (code, month, amount, method, note) {
+    savePayment: async function (code, paidOnIn, amount, method, receipt, note) {
       var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
       if (!s) return false;
-      var paidOn = (month && /^\d{4}-\d{2}-\d{2}$/.test(String(month))) ? String(month) : UI.todayISO();
-      var rows = await SB.insert('payments', [{ student_id: s.id, amount: num(amount), paid_on: paidOn, method: method || 'كاش', note: note || '' }]);
+      var paidOn = (paidOnIn && /^\d{4}-\d{2}-\d{2}$/.test(String(paidOnIn))) ? String(paidOnIn) : UI.todayISO();
+      var rows = await SB.insert('payments', [{ student_id: s.id, amount: num(amount), paid_on: paidOn, method: method || 'كاش', receipt_no: receipt || null, note: note || '' }]);
       var p = (rows && rows[0]) || {};
-      DB.payments.unshift({ id: p.id, date: p.paid_on || paidOn, code: String(s.code), name: s.name, group: s.group, month: MONTH_NAMES[Number(String(p.paid_on || paidOn).slice(5, 7)) - 1] || '', amount: num(amount), method: method || 'كاش', note: note || '', by: '' });
+      DB.payments.unshift({ id: p.id, date: p.paid_on || paidOn, code: String(s.code), name: s.name, group: s.group, month: MONTH_NAMES[Number(String(p.paid_on || paidOn).slice(5, 7)) - 1] || '', amount: num(amount), method: method || 'كاش', receipt: receipt || '', note: note || '', by: '' });
       try { if (window.App && App.render) App.render(); } catch (e) {}
       logWrite('تسجيل دفعة', s.name + ' — ' + amount + ' ج.م').then(function () { return load(['log']); }).catch(function () {});
       return true;
@@ -322,6 +324,24 @@
       return true;
     },
 
+    saveMakeup: async function (code, date) {
+      var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
+      if (!s) return false;
+      var kindDb = 'makeup';
+      var title = 'حصة تعويض';
+      var exId = null;
+      var found = await SB.select('exams', 'select=id&kind=eq.' + kindDb + '&exam_date=eq.' + date + '&group_id=eq.' + s.groupId + '&title=eq.' + encodeURIComponent(title) + '&limit=1');
+      if (found && found.length) exId = found[0].id;
+      else {
+        var ex = await SB.insert('exams', [{ kind: kindDb, title: title, exam_date: date, group_id: s.groupId, max_score: 1 }]);
+        exId = ex[0].id;
+      }
+      await SB.insert('grades?on_conflict=exam_id,student_id', [{ exam_id: exId, student_id: s.id, score: null }]);
+      logWrite('تعويض', s.name + ' — ' + date);
+      await refresh(['grades', 'exams', 'log']);
+      return true;
+    },
+
     payments: function () { var u = myUser(), self = this; var codes = DB.students.filter(function (s) { return self.inScope(u, s.group); }).map(function (s) { return String(s.code); }); return DB.payments.filter(function (p) { return codes.indexOf(String(p.code)) !== -1; }); },
     payFollow: function () {
       var self = this, mk = monthKey();
@@ -336,7 +356,7 @@
       var self = this;
       return this.students().map(function (s) {
         var r = self.student(s.code);
-        return { code: s.code, name: s.name, group: s.group, parent: s.parent, absent: r.stats.absent, excused: r.stats.excused, open: r.stats.absent, status: r.stats.absent >= 3 ? 'متابعة عاجلة' : r.stats.absent ? 'متابعة' : 'منتظم', last: (r.stats.rows.filter(function (x) { return x.status === 'غائب'; })[0] || {}).date || '' };
+        return { code: s.code, name: s.name, group: s.group, parent: s.parent, absent: r.stats.absent, makeups: r.stats.makeups, open: r.stats.openAbsences, status: r.stats.openAbsences >= 3 ? 'متابعة عاجلة' : r.stats.openAbsences ? 'متابعة' : 'منتظم', last: (r.stats.rows.filter(function (x) { return x.status === 'غائب'; })[0] || {}).date || '' };
       }).filter(function (r) { return r.absent > 0; }).sort(function (a, b) { return b.absent - a.absent; });
     },
     missingSessions: function () {

@@ -116,7 +116,8 @@
       out += '<div class="card tight"><div class="row" style="border-top:0">' +
         '<div class="grow" onclick="location.hash=\'#/student/' + r.code + '\'"><div class="t1">' + UI.esc(r.name) + '</div>' +
         '<div class="t2">' + UI.esc(r.group) + ' · ' + (r.last ? 'آخر غياب ' + UI.niceDate(r.last) : '') + '</div></div>' +
-        '<div class="end"><span class="chip ' + (r.absent >= 3 ? 'no' : 'warn') + ' sm">' + r.absent + ' غياب</span></div></div>' +
+        '<div class="end"><span class="chip ' + (r.open >= 3 ? 'no' : 'warn') + ' sm">' + r.open + ' غياب مفتوح</span></div></div>' +
+        (r.makeups ? '<div class="small dim" style="margin-top:6px">اتعمل ' + r.makeups + ' تعويض من ' + r.absent + ' غياب</div>' : '') +
         '<div style="display:flex;gap:8px;margin-top:8px">' +
         '<button class="btn ghost sm" onclick="Screens.makeup(\'' + r.code + '\')">حصة تعويض</button>' +
         '<a class="btn ghost sm" href="#/messages/' + r.code + '">رسالة لولي الأمر</a></div></div>';
@@ -129,9 +130,12 @@
       '<button class="btn primary" onclick="Screens.saveMakeup(\'' + code + '\')">حفظ التعويض</button>');
   };
   S.saveMakeup = function (code) {
-    Store.logIt ? Store.logIt('تعويض', 'طالب ' + code) : null;
-    Store.saveGrade(code, document.getElementById('mk_date').value, 0, 0, 'makeup', 'حصة تعويض');
-    UI.closeSheet(); UI.toast('اتسجل التعويض'); App.render();
+    var d = document.getElementById('mk_date').value;
+    if (!d) return UI.toast('اختار تاريخ التعويض');
+    UI.toast('بنحفظ…');
+    Store.saveMakeup(code, d).then(function () {
+      UI.closeSheet(); UI.toast('اتسجل التعويض وقل الغياب المفتوح'); App.render();
+    }).catch(function (e) { UI.toast('مش عارفين نحفظ: ' + (e && e.message ? e.message : '')); });
   };
 
   /* ---------- الحصص الناقصة ---------- */
@@ -158,12 +162,16 @@
     out += '<div class="card tight"><div class="card-head" style="margin-bottom:8px"><h3>تسجيل دفعة</h3></div>' +
       '<div style="display:flex;gap:8px"><input class="input" id="pay_code" inputmode="numeric" placeholder="كود الطالب">' +
       '<input class="input" id="pay_amount" inputmode="numeric" placeholder="المبلغ" value="' + Store.settings().monthPrice + '"></div>' +
+      '<div style="display:flex;gap:8px;margin-top:8px">' +
+      '<select class="input" id="pay_method"><option>كاش</option><option>فودافون كاش</option><option>إنستاباي</option><option>تحويل بنكي</option><option>فيزا</option></select>' +
+      '<input class="input" id="pay_date" type="date" value="' + UI.todayISO() + '"></div>' +
+      '<div style="margin-top:8px"><input class="input" id="pay_receipt" placeholder="رقم الإيصال (اختياري)"></div>' +
       '<div class="btn-row"><button class="btn primary" onclick="Screens.savePay()">حفظ الدفعة</button></div></div>';
     out += '<div class="list">';
     if (!rows.length) out += '<div class="empty">مفيش دفعات</div>';
     rows.slice(0, 30).forEach(function (p) {
       out += '<div class="li" onclick="location.hash=\'#/student/' + p.code + '\'"><div class="code num">' + p.code + '</div>' +
-        '<div class="nm"><b>' + UI.esc(p.name) + '</b><small>' + p.month + ' · ' + (p.method || 'كاش') + ' · ' + UI.niceDate(p.date) + '</small></div>' +
+        '<div class="nm"><b>' + UI.esc(p.name) + '</b><small>' + p.month + ' · ' + (p.method || 'كاش') + ' · ' + UI.niceDate(p.date) + (p.receipt ? ' · إيصال ' + UI.esc(p.receipt) : '') + '</small></div>' +
         '<div class="end"><b class="num">' + UI.money(p.amount) + '</b></div>' +
         (Store.isAdmin(Store.currentUser()) ? '<button class="chip no sm" data-name="' + UI.esc(p.name) + '" onclick="event.stopPropagation();Screens.delPay(\'' + p.id + '\', this.dataset.name)">مسح</button>' : '') + '</div>';
     });
@@ -173,10 +181,13 @@
   S.savePay = function () {
     var code = (document.getElementById('pay_code').value || '').trim();
     var amount = document.getElementById('pay_amount').value;
+    var method = (document.getElementById('pay_method') || {}).value || 'كاش';
+    var paidOn = (document.getElementById('pay_date') || {}).value || UI.todayISO();
+    var receipt = ((document.getElementById('pay_receipt') || {}).value || '').trim();
     if (!code || !amount) return UI.toast('اكتب الكود والمبلغ');
     if (!Store.student(code)) return UI.toast('مفيش طالب بالكود ده');
     UI.toast('بنحفظ…');
-    Store.savePayment(code, null, amount, 'كاش', '').then(function () {
+    Store.savePayment(code, paidOn, amount, method, receipt, '').then(function () {
       UI.toast('اتسجلت الدفعة'); App.render();
     }).catch(function (e) { UI.toast('مش عارفين نحفظ: ' + (e && e.message ? e.message : '')); });
   };

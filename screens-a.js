@@ -109,7 +109,7 @@
     out += '<div class="stats">' +
       '<div class="stat"><div class="k">مدفوع ' + Store.monthLabel() + '</div><div class="v num">' + UI.money(m.paid) + '</div></div>' +
       '<div class="stat"><div class="k">متبقي</div><div class="v num">' + UI.money(m.open) + '</div></div>' +
-      '<div class="stat"><div class="k">غياب مفتوح</div><div class="v num">' + st.absent + '</div></div></div>';
+      '<div class="stat"><div class="k">غياب مفتوح</div><div class="v num">' + (st.openAbsences === undefined ? st.absent : st.openAbsences) + '</div></div></div>';
 
     out += '<div class="grid2" style="margin-bottom:12px">' +
       '<a class="btn ghost" href="tel:' + (s.phone || '') + '">' + I('phone') + ' كلّم الطالب</a>' +
