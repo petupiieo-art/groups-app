@@ -461,10 +461,14 @@
       .catch(function (e) { UI.toast('مش عارفين نعمل الحساب: ' + (e && e.message ? e.message : '')); });
   };
   S.delUser = function (email) {
-    UI.sheet('<h3>حذف مساعد</h3><div class="muted small" style="margin-bottom:12px">هيتشال حسابه من البرنامج. السجل بيفضل زي ما هو.</div>' +
+    UI.sheet('<h3>حذف مساعد</h3><div class="muted small" style="margin-bottom:12px">هيتشال حسابه بالكامل: الدخول والصلاحيات، ومش هيقدر يدخل تاني. السجل بيفضل زي ما هو.</div>' +
       '<button class="btn primary" onclick="Screens.doDel(\'' + email + '\')">احذف</button>');
   };
-  S.doDel = function (email) { Store.removeUser(email); UI.closeSheet(); UI.toast('اتحذف'); App.render(); };
+  S.doDel = function (email) {
+    UI.closeSheet();
+    Store.removeUser(email).then(function () { UI.toast('اتحذف حسابه بالكامل'); App.render(); })
+      .catch(function (e) { UI.toast('مش عارفين نحذف: ' + (e && e.message ? e.message : '')); });
+  };
 
   /* ---------- المزيد ---------- */
   S.more = function () {
