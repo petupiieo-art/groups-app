@@ -28,6 +28,7 @@
     { re: /^\/reports$/, fn: 'reports', admin: true, title: 'التقارير' },
     { re: /^\/audit$/, fn: 'audit', admin: true, title: 'السجل' },
     { re: /^\/perms$/, fn: 'perms', admin: true, title: 'الصلاحيات' },
+    { re: /^\/requests$/, fn: 'requests', admin: true, title: 'الطلبات' },
     { re: /^\/settings$/, fn: 'settings', part: null, title: 'الإعدادات' },
     { re: /^\/more$/, fn: 'more', part: null, tab: 'more', title: 'المزيد' }
   ];
