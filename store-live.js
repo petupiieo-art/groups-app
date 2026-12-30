@@ -355,8 +355,14 @@
       var row = DB.users.filter(function (x) { return x.email === u.email; })[0];
       var staffId = row && row.id;
       if (!staffId) {
-        var ins = await SB.insert('staff', [{ email: u.email, full_name: u.name, role: 'assistant' }]);
-        staffId = ins[0].id;
+        // الوظيفة على السيرفر بتكون عملت صف الموظف خلاص، فبنعمل upsert مش insert
+        var ins = await SB.insert('staff?on_conflict=email', [{ email: u.email, full_name: u.name }]);
+        staffId = (ins && ins[0] && ins[0].id) || null;
+        if (!staffId) {
+          var found = await SB.select('staff', 'select=id&email=eq.' + encodeURIComponent(u.email));
+          staffId = found && found[0] ? found[0].id : null;
+        }
+        if (!staffId) throw new Error('مش لاقيين صف الموظف بعد الإنشاء');
       } else {
         await SB.update('staff', 'id=eq.' + staffId, { full_name: u.name });
       }
