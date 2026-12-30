@@ -302,6 +302,11 @@
         '<a class="li" href="#/audit" style="border-radius:12px">' + I('clock') +
         '<div class="nm"><b>السجل</b><small>كل حركة ووقتها</small></div>' + I('next', 'go') + '</a></div>';
     }
+    out += '<div class="card"><div class="card-head"><h3>تغيير الباسورد</h3></div>' +
+      '<label class="field"><span>الباسورد الجديد (8 حروف على الأقل)</span><input class="input" type="password" id="npw" autocomplete="new-password"></label>' +
+      '<button class="btn primary" onclick="Screens.savePassword()">حفظ الباسورد</button>' +
+      '<div class="note">الباسورد بيتغير على حسابك أنت. لو أنت أدمن، تقدر كمان تعمل حساب مساعد من «الموظفين والصلاحيات».</div></div>';
+
     out += '<div class="card"><div class="card-head"><h3>الحساب</h3></div>' +
       '<div class="kv"><span class="muted">الإيميل</span><b>' + u.email + '</b></div>' +
       '<div class="kv"><span class="muted">الدور</span><b>' + (Store.isAdmin(u) ? 'أدمن — صاحب المكان' : 'مساعد') + '</b></div>' +
@@ -319,6 +324,20 @@
     });
     UI.toast('اتحفظت الإعدادات'); App.render();
   };
+  S.savePassword = function () {
+    var el = document.getElementById('npw');
+    var pw = el ? el.value : '';
+    if (!pw || pw.length < 8) return UI.toast('الباسورد لازم 8 حروف على الأقل');
+    var u = Store.currentUser();
+    UI.toast('بنحفظ…');
+    SB.callFunction('admin-set-password', { email: u.email, password: pw }).then(function () {
+      el.value = '';
+      UI.toast('اتغير الباسورد');
+    }).catch(function (e) {
+      UI.toast('مش عارفين نغيّره: ' + (e && e.message ? e.message : ''));
+    });
+  };
+
   S.resetDemo = function () { Store.reset(); UI.toast('رجعت البيانات التجريبية'); App.render(); };
 
   /* ---------- الصلاحيات ---------- */
