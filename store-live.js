@@ -227,7 +227,7 @@
       });
       if (body.length) await SB.insert('attendance?on_conflict=session_id,student_id', body);
       logWrite('حفظ حضور', group + ' — ' + body.length + ' طالب');
-      await refresh(['attendance']);
+      await refresh(['attendance', 'log']);
       return true;
     },
 
@@ -237,7 +237,7 @@
       var ex = await SB.insert('exams', [{ kind: kind === 'full' ? 'comprehensive' : kind === 'makeup' ? 'makeup' : 'session', title: exam || '', exam_date: date, group_id: s.groupId, max_score: num(max || 20) }]);
       await SB.insert('grades?on_conflict=exam_id,student_id', [{ exam_id: ex[0].id, student_id: s.id, score: num(score) }]);
       logWrite('تسجيل درجة', s.name + ' — ' + score + '/' + (max || 20));
-      await refresh(['grades']);
+      await refresh(['grades', 'log']);
       return true;
     },
 
@@ -249,6 +249,7 @@
       DB.payments.unshift({ id: p.id, date: p.paid_on || UI.todayISO(), code: String(s.code), name: s.name, group: s.group, month: 'ديسمبر', amount: num(amount), method: method || 'كاش', note: note || '', by: '' });
       logWrite('تسجيل دفعة', s.name + ' — ' + amount + ' ج.م');
       try { if (window.App && App.render) App.render(); } catch (e) {}
+      load(['log']).catch(function () {});
       return true;
     },
 
@@ -257,7 +258,7 @@
       if (s.id) await SB.update('students', 'id=eq.' + s.id, { name: s.name, phone: s.phone, parent_phone: s.parent, grade: s.grade, group_id: gid });
       else await SB.insert('students', [{ code: s.code, name: s.name, phone: s.phone, parent_phone: s.parent, grade: s.grade, group_id: gid, joined_on: s.joined }]);
       logWrite('حفظ طالب', s.name);
-      await refresh(['students']);
+      await refresh(['students', 'log']);
       return true;
     },
 
@@ -278,7 +279,7 @@
         if (gs.length) await SB.insert('staff_groups', gs.map(function (id) { return { staff_id: staffId, group_id: id }; }));
       }
       logWrite('تعديل صلاحيات', u.name);
-      await refresh(['staff']);
+      await refresh(['staff', 'log']);
       return true;
     },
 
@@ -347,7 +348,7 @@
       var gs = (e.groups || []).map(function (n) { return DB.groupIds[n]; }).filter(Boolean);
       if (gs.length) await SB.insert('exam_groups', gs.map(function (id) { return { exam_id: examId, group_id: id }; }));
       logWrite('إضافة امتحان', e.title + ' — ' + (e.groups || []).join('، '));
-      await refresh(['exams']);
+      await refresh(['exams', 'log']);
       return examId;
     },
 
@@ -373,7 +374,7 @@
       } else {
         logWrite('مسح درجة امتحان', s.name + (ex && ex.title ? ' — ' + ex.title : ''));
       }
-      await refresh(['grades']);
+      await refresh(['grades', 'log']);
       return true;
     },
 
@@ -384,6 +385,7 @@
       DB.settings.sessionPrice = num(patch.sessionPrice != null ? patch.sessionPrice : DB.settings.sessionPrice);
       DB.settings.alertAfter = num(patch.alertAfter != null ? patch.alertAfter : DB.settings.alertAfter);
       try { if (window.App && App.render) App.render(); } catch (e) {}
+      load(['log']).catch(function () {});
       return true;
     }
   };
