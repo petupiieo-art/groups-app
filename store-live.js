@@ -289,9 +289,8 @@
     },
 
     removeUser: async function (email) {
-      var row = DB.users.filter(function (x) { return x.email === email; })[0];
-      if (row) await SB.remove('staff', 'id=eq.' + row.id);
-      await refresh(['staff']);
+      await SB.rpc('admin_delete_assistant', { p_email: email });
+      await refresh(['staff', 'log']);
       return true;
     },
 
