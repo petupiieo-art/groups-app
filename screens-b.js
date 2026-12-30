@@ -1,0 +1,442 @@
+/* screens-b.js — الحضور، الغياب، الفلوس، الرسائل، التقارير، السجل، الصلاحيات */
+(function () {
+  'use strict';
+  var S = window.Screens = window.Screens || {};
+  var I = UI.icon;
+
+  /* ---------- تسجيل الحضور ---------- */
+  S.attendance = function (params) {
+    var groups = Store.groups();
+    if (!groups.length) return '<div class="empty">مفيش مجموعات مفتوحة لحسابك</div>';
+    var group = params.group || (Store._attGroup || groups[0].name);
+    Store._attGroup = group;
+    var date = params.date || Store._attDate || UI.todayISO();
+    Store._attDate = date;
+    var key = group + '|' + date;
+    var rows;
+    if (Store._attKey === key && Store._attRows) rows = Store._attRows;
+    else { rows = Store.attendanceDay(group, date); Store._attKey = key; Store._attRows = rows; }
+    var counts = { 'حاضر': 0, 'غائب': 0, 'معتذر': 0, '': 0 };
+    rows.forEach(function (r) { counts[r.status || '']++; });
+
+    var out = '<div class="page-title">تسجيل الحضور</div><div class="page-sub">اختار المجموعة والتاريخ وبعدها سجّل كل طالب</div>';
+    out += '<div class="card tight"><div class="card-head" style="margin-bottom:8px">' +
+      '<select class="input" style="max-width:60%" onchange="Screens.attChange(this.value,\'' + date + '\')">' +
+      groups.map(function (g) { return '<option ' + (g.name === group ? 'selected' : '') + '>' + g.name + '</option>'; }).join('') +
+      '</select>' +
+      '<input class="input" type="date" style="max-width:38%" value="' + date + '" onchange="Screens.attChange(\'' + group + '\',this.value)"></div>' +
+      '<div class="muted small">' + UI.dayName(date) + ' ' + UI.niceDate(date) + ' · ' + rows.length + ' طالب</div></div>';
+
+    out += '<div class="stats">' +
+      '<div class="stat"><div class="k">حاضر</div><div class="v num teal">' + counts['حاضر'] + '</div></div>' +
+      '<div class="stat"><div class="k">غايب</div><div class="v num" style="color:var(--red)">' + counts['غائب'] + '</div></div>' +
+      '<div class="stat"><div class="k">معتذر</div><div class="v num honey">' + counts['معتذر'] + '</div></div></div>';
+
+    out += '<div class="list">';
+    rows.forEach(function (r, i) {
+      out += '<div class="li" style="cursor:default"><div class="code num">' + r.code + '</div>' +
+        '<div class="nm"><b>' + r.name + '</b></div>' +
+        '<div class="chips">' +
+        ['حاضر', 'غائب', 'معتذر'].map(function (st) {
+          var cls = r.status === st ? (st === 'حاضر' ? 'ok' : st === 'غائب' ? 'no' : 'warn') : '';
+          return '<button class="chip ' + cls + ' sm" onclick="Screens.setStatus(' + i + ',\'' + st + '\')">' + st + '</button>';
+        }).join('') + '</div></div>';
+    });
+    out += '</div>';
+    out += '<div class="note">أي غياب بيتسجل لوحده في «الغياب والتعويضات»، ولو الطالب وصل 3 غياب من غير تعويض بيطلع «متابعة عاجلة».</div>';
+    out += '<div style="margin-top:12px"><button class="btn primary" onclick="Screens.saveAtt(\'' + group + '\',\'' + date + '\')">حفظ حضور ' + group + '</button></div>';
+    return out;
+  };
+
+  S.attChange = function (group, date) {
+    Store._attGroup = group; Store._attDate = date;
+    App.render();
+  };
+  S.setStatus = function (i, st) {
+    var rows = Store._attRows || [];
+    rows[i].status = rows[i].status === st ? '' : st;
+    App.render();
+  };
+  S.saveAtt = function (group, date) {
+    Store.saveAttendance(group, date, Store._attRows || []);
+    UI.toast('اتحفظ حضور ' + group);
+    location.hash = '#/home';
+  };
+
+  /* ---------- سجل الحضور ---------- */
+  S.attLog = function () {
+    var rows = Store.attendanceLog();
+    var byDate = {};
+    rows.forEach(function (r) { (byDate[r.date] = byDate[r.date] || []).push(r); });
+    var out = '<div class="page-title">سجل الحضور</div><div class="page-sub">' + rows.length + ' تسجيل</div>';
+    var dates = Object.keys(byDate).sort().reverse().slice(0, 12);
+    if (!dates.length) out += '<div class="empty">مفيش تسجيلات</div>';
+    dates.forEach(function (d) {
+      var list = byDate[d];
+      var p = list.filter(function (x) { return x.status === 'حاضر'; }).length;
+      out += '<div class="card"><div class="card-head"><h3>' + UI.dayName(d) + ' ' + UI.niceDate(d) + '</h3>' +
+        '<span class="badge teal">' + p + '/' + list.length + '</span></div>';
+      list.slice(0, 4).forEach(function (r) {
+        out += '<div class="row"><span class="dot ' + (r.status === 'حاضر' ? '' : r.status === 'غائب' ? 'red' : 'amber') + '"></span>' +
+          '<div class="grow"><div class="t1">' + r.name + '</div><div class="t2">' + r.group + '</div></div>' +
+          '<div class="end">' + UI.statusChip(r.status) + '</div></div>';
+      });
+      if (list.length > 4) out += '<div class="small dim" style="padding-top:8px">و' + (list.length - 4) + ' كمان</div>';
+      out += '</div>';
+    });
+    return out;
+  };
+
+  /* ---------- الغياب والتعويضات ---------- */
+  S.absences = function () {
+    var rows = Store.absences();
+    var out = '<div class="page-title">الغياب والتعويضات</div><div class="page-sub">' + rows.length + ' طالب عندهم غياب</div>';
+    if (!rows.length) out += '<div class="empty">مفيش غياب مسجل</div>';
+    rows.forEach(function (r) {
+      out += '<div class="card tight"><div class="row" style="border-top:0">' +
+        '<div class="grow" onclick="location.hash=\'#/student/' + r.code + '\'"><div class="t1">' + r.name + '</div>' +
+        '<div class="t2">' + r.group + ' · ' + (r.last ? 'آخر غياب ' + UI.niceDate(r.last) : '') + '</div></div>' +
+        '<div class="end"><span class="chip ' + (r.absent >= 3 ? 'no' : 'warn') + ' sm">' + r.absent + ' غياب</span></div></div>' +
+        '<div style="display:flex;gap:8px;margin-top:8px">' +
+        '<button class="btn ghost sm" onclick="Screens.makeup(\'' + r.code + '\')">حصة تعويض</button>' +
+        '<a class="btn ghost sm" href="#/messages/' + r.code + '">رسالة لولي الأمر</a></div></div>';
+    });
+    return out;
+  };
+  S.makeup = function (code) {
+    UI.sheet('<h3>حصة تعويض</h3><div class="muted small" style="margin-bottom:10px">التعويض بيتسجل في سجل الغياب وبيقلل الغياب المفتوح.</div>' +
+      '<label class="field"><span>التاريخ</span><input class="input" type="date" id="mk_date" value="' + UI.todayISO() + '"></label>' +
+      '<button class="btn primary" onclick="Screens.saveMakeup(\'' + code + '\')">حفظ التعويض</button>');
+  };
+  S.saveMakeup = function (code) {
+    Store.logIt ? Store.logIt('تعويض', 'طالب ' + code) : null;
+    Store.saveGrade(code, document.getElementById('mk_date').value, 0, 0, 'makeup', 'حصة تعويض');
+    UI.closeSheet(); UI.toast('اتسجل التعويض'); App.render();
+  };
+
+  /* ---------- الحصص الناقصة ---------- */
+  S.missing = function () {
+    var rows = Store.missingSessions();
+    var out = '<div class="page-title">حصص ناقصة</div><div class="page-sub">حصص اتسجل حضورها ولسه من غير درجات</div>';
+    if (!rows.length) out += '<div class="empty">كله متسجل</div>';
+    rows.forEach(function (r) {
+      out += '<div class="card tight"><div class="row" style="border-top:0">' +
+        '<div class="grow"><div class="t1">' + r.group + '</div><div class="t2">' + UI.niceDate(r.date) + ' · ' + r.count + ' طالب</div></div>' +
+        '<div class="end"><span class="chip warn sm">ناقصة</span></div></div>' +
+        '<div class="small dim" style="margin-top:6px">' + r.students.slice(0, 3).map(function (s) { return s.name; }).join(' · ') +
+        (r.students.length > 3 ? ' و' + (r.students.length - 3) : '') + '</div></div>';
+    });
+    return out;
+  };
+
+  /* ---------- المدفوعات ---------- */
+  S.payments = function (params) {
+    var rows = Store.payments();
+    if (params.code) rows = rows.filter(function (p) { return String(p.code) === String(params.code); });
+    var total = rows.reduce(function (t, p) { return t + Number(p.amount || 0); }, 0);
+    var out = '<div class="page-title">المدفوعات</div><div class="page-sub">' + rows.length + ' دفعة · ' + UI.money(total) + ' ج.م</div>';
+    out += '<div class="card tight"><div class="card-head" style="margin-bottom:8px"><h3>تسجيل دفعة</h3></div>' +
+      '<div style="display:flex;gap:8px"><input class="input" id="pay_code" inputmode="numeric" placeholder="كود الطالب">' +
+      '<input class="input" id="pay_amount" inputmode="numeric" placeholder="المبلغ" value="' + Store.settings().monthPrice + '"></div>' +
+      '<div class="btn-row"><button class="btn primary" onclick="Screens.savePay()">حفظ الدفعة</button></div></div>';
+    out += '<div class="list">';
+    if (!rows.length) out += '<div class="empty">مفيش دفعات</div>';
+    rows.slice(0, 30).forEach(function (p) {
+      out += '<div class="li" onclick="location.hash=\'#/student/' + p.code + '\'"><div class="code num">' + p.code + '</div>' +
+        '<div class="nm"><b>' + p.name + '</b><small>' + p.month + ' · ' + (p.method || 'كاش') + ' · ' + UI.niceDate(p.date) + '</small></div>' +
+        '<div class="end"><b class="num">' + UI.money(p.amount) + '</b></div></div>';
+    });
+    out += '</div>';
+    return out;
+  };
+  S.savePay = function () {
+    var code = (document.getElementById('pay_code').value || '').trim();
+    var amount = document.getElementById('pay_amount').value;
+    if (!code || !amount) return UI.toast('اكتب الكود والمبلغ');
+    if (!Store.student(code)) return UI.toast('مفيش طالب بالكود ده');
+    Store.savePayment(code, 'ديسمبر', amount, 'كاش', '');
+    UI.toast('اتسجلت الدفعة'); App.render();
+  };
+
+  /* ---------- متابعة الدفع ---------- */
+  S.payfollow = function () {
+    var rows = Store.payFollow();
+    var open = rows.reduce(function (t, r) { return t + r.open; }, 0);
+    var out = '<div class="page-title">متابعة الدفع</div><div class="page-sub">شهر ديسمبر · متبقي ' + UI.money(open) + ' ج.م</div>';
+    out += '<div class="chips" style="margin-bottom:12px"><span class="chip on">ديسمبر</span><span class="chip off">نوفمبر</span><span class="chip off">أكتوبر</span></div>';
+    out += '<div class="list">';
+    rows.forEach(function (r) {
+      out += '<div class="li" onclick="location.hash=\'#/student/' + r.code + '\'">' +
+        '<div class="code num">' + r.code + '</div>' +
+        '<div class="nm"><b>' + r.name + '</b><small>' + r.group + ' · مدفوع ' + UI.money(r.paid) + ' من ' + UI.money(r.due) + '</small></div>' +
+        '<span class="chip ' + (r.open === 0 ? 'ok' : r.paid > 0 ? 'warn' : 'no') + ' sm">' +
+        (r.open === 0 ? 'مسدد' : UI.money(r.open)) + '</span></div>';
+    });
+    out += '</div>';
+    return out;
+  };
+
+  /* ---------- الرسائل ---------- */
+  S.messages = function (params) {
+    var list = Store.students();
+    var code = params.code || (list[0] && list[0].code);
+    var r = code ? Store.student(code) : null;
+    var out = '<div class="page-title">الرسائل</div><div class="page-sub">رسالتين جاهزين: واحدة للطالب وواحدة لولي الأمر</div>';
+    out += '<div class="card tight"><label class="field"><span>الطالب</span><select class="input" onchange="location.hash=\'#/messages/\'+this.value">' +
+      list.map(function (s) { return '<option value="' + s.code + '" ' + (String(s.code) === String(code) ? 'selected' : '') + '>' + s.name + '</option>'; }).join('') +
+      '</select></label></div>';
+    if (r) {
+      out += '<div class="seg" id="msgseg"><button class="on" onclick="Screens.msgKind(this,\'student\')">للطالب</button>' +
+        '<button onclick="Screens.msgKind(this,\'parent\')">لولي الأمر</button></div>';
+      out += '<div class="card"><div class="muted small" style="margin-bottom:6px">النص</div>' +
+        '<div id="msgtext" style="white-space:pre-line;font-size:14px">' + Store.messageText(code, 'student') + '</div></div>';
+      out += '<div class="grid2"><button class="btn ghost" onclick="Screens.copyMsg()">انسخ النص</button>' +
+        '<a class="btn primary" id="wasend" href="#">' + I('msg') + ' ابعت واتساب</a></div>';
+      out += '<div class="note">مفيش أي رسالة بتتبعت لوحدها. انت اللي بتختار وبتضغط إرسال.</div>';
+      Store._msgCode = code; Store._msgKind = 'student';
+      setTimeout(Screens.wireMsg, 0);
+    }
+    return out;
+  };
+  S.msgKind = function (btn, kind) {
+    Array.prototype.forEach.call(btn.parentNode.children, function (b) { b.classList.remove('on'); });
+    btn.classList.add('on');
+    Store._msgKind = kind;
+    document.getElementById('msgtext').textContent = Store.messageText(Store._msgCode, kind);
+    Screens.wireMsg();
+  };
+  S.wireMsg = function () {
+    var a = document.getElementById('wasend');
+    if (!a) return;
+    var r = Store.student(Store._msgCode);
+    var phone = Store._msgKind === 'student' ? r.student.phone : r.student.parent;
+    var txt = encodeURIComponent(Store.messageText(Store._msgCode, Store._msgKind));
+    a.href = phone ? 'https://wa.me/2' + String(phone).replace(/^0+/, '') + '?text=' + txt : '#';
+    if (!phone) { a.onclick = function (e) { e.preventDefault(); UI.toast('مفيش رقم مسجل'); }; }
+  };
+  S.copyMsg = function () {
+    var t = document.getElementById('msgtext').textContent;
+    if (navigator.clipboard) navigator.clipboard.writeText(t).then(function () { UI.toast('اتنسخ'); });
+    else UI.toast('انسخه بإيدك');
+  };
+
+  /* ---------- متابعة التواصل ---------- */
+  S.contact = function () {
+    var rows = Store.contact();
+    var out = '<div class="page-title">متابعة التواصل</div><div class="page-sub">مين محتاج مكالمة أو رسالة</div>';
+    out += '<div class="list">';
+    rows.filter(function (r) { return r.absent > 0 || r.open > 0; }).forEach(function (r) {
+      out += '<div class="li" onclick="location.hash=\'#/messages/' + r.code + '\'">' +
+        '<div class="code num">' + r.code + '</div><div class="nm"><b>' + r.name + '</b><small>' + r.group + ' · ' +
+        (r.absent ? r.absent + ' غياب' : '') + (r.absent && r.open ? ' · ' : '') + (r.open ? 'متبقي ' + UI.money(r.open) : '') + '</small></div>' +
+        '<span class="chip on sm">تواصل</span></div>';
+    });
+    out += '</div>';
+    return out;
+  };
+
+  /* ---------- المجموعات ---------- */
+  S.groups = function () {
+    var gs = Store.groups();
+    var out = '<div class="page-title">المجموعات</div><div class="page-sub">' + gs.length + ' مجموعة</div>';
+    gs.forEach(function (g) {
+      var ss = Store.students('', g.name);
+      var att = Store.dashboard().perGroup.filter(function (x) { return x.name === g.name; })[0] || {};
+      out += '<div class="card"><div class="card-head"><h3>' + g.name + '</h3><span class="badge">' + ss.length + ' طالب</span></div>' +
+        '<div class="kv"><span class="muted">الميعاد</span><b>' + g.day + ' · ' + g.time + '</b></div>' +
+        '<div class="kv"><span class="muted">المكان</span><b>' + g.place + '</b></div>' +
+        '<div class="kv"><span class="muted">الحضور</span><b>' + (att.pct === null || att.pct === undefined ? '—' : att.pct + '%') + '</b></div>' +
+        '<div class="btn-row"><a class="btn ghost sm" href="#/attendance?group=' + encodeURIComponent(g.name) + '">حضور النهارده</a>' +
+        '<a class="btn ghost sm" href="#/students?group=' + encodeURIComponent(g.name) + '">الطلاب</a></div></div>';
+    });
+    return out;
+  };
+
+  /* ---------- التقارير ---------- */
+  S.reports = function () {
+    var d = Store.dashboard();
+    var out = '<div class="page-title">التقارير</div><div class="page-sub">' + d.month + ' · كل المجموعات</div>';
+    out += '<div class="hero"><div style="flex:1"><div class="label">تحصيل ' + d.month + '</div>' +
+      '<div class="big num">' + UI.money(d.collected) + '<small>ج.م</small></div>' +
+      '<div class="sub">من ' + UI.money(d.expected) + ' · فاضل <b>' + UI.money(d.open) + '</b></div></div>' +
+      UI.ring(d.collectPct, { cap: 'التحصيل' }) + '</div>';
+    out += '<div class="card"><div class="card-head"><h3>مجموعة مجموعة</h3></div>';
+    d.perGroup.forEach(function (g) {
+      out += '<div class="row"><div class="grow"><div class="t1">' + g.name + '</div>' +
+        '<div class="t2">' + g.students + ' طالب · حضور ' + (g.pct === null ? '—' : g.pct + '%') + '</div></div>' +
+        '<div class="end"><b class="num">' + UI.money(g.collected) + '</b><div class="t2 num">من ' + UI.money(g.expected) + '</div></div></div>';
+    });
+    out += '</div>';
+    return out;
+  };
+
+  /* ---------- السجل ---------- */
+  S.audit = function () {
+    var rows = Store.audit();
+    var out = '<div class="page-title">السجل</div><div class="page-sub">مين عمل إيه وامتى</div>';
+    out += '<div class="list">';
+    if (!rows.length) out += '<div class="empty">مفيش حركة</div>';
+    rows.slice(0, 40).forEach(function (r) {
+      out += '<div class="li" style="cursor:default"><div class="code">' + UI.initials(r.by) + '</div>' +
+        '<div class="nm"><b>' + r.action + '</b><small>' + (r.detail || '') + '</small></div>' +
+        '<div class="end t2">' + r.by + '<br>' + r.at + '</div></div>';
+    });
+    out += '</div>';
+    return out;
+  };
+
+  /* ---------- الإعدادات ---------- */
+  S.settings = function () {
+    var s = Store.settings();
+    var u = Store.currentUser();
+    var out = '<div class="page-title">الإعدادات</div><div class="page-sub">' + u.name + ' · ' + (Store.isAdmin(u) ? 'أدمن' : 'مساعد') + '</div>';
+    out += '<div class="card"><div class="card-head"><h3>الأسعار</h3></div>' +
+      '<label class="field"><span>الاشتراك الشهري (ج.م)</span><input class="input" id="s_month" inputmode="numeric" value="' + s.monthPrice + '"></label>' +
+      '<label class="field"><span>سعر الحصة (ج.م)</span><input class="input" id="s_session" inputmode="numeric" value="' + s.sessionPrice + '"></label>' +
+      '<label class="field"><span>تنبيه الغياب العاجل بعد كام غياب</span><input class="input" id="s_alert" inputmode="numeric" value="' + s.alertAfter + '"></label>' +
+      '<button class="btn primary" onclick="Screens.saveSettings()">حفظ الإعدادات</button></div>';
+    if (Store.isAdmin(u)) {
+      out += '<div class="card"><div class="card-head"><h3>الأدمن</h3></div>' +
+        '<a class="li" href="#/perms" style="border-radius:12px">' + I('users') +
+        '<div class="nm"><b>الموظفين والصلاحيات</b><small>مين يفتح إيه وفي أنهي مجموعات</small></div>' + I('next', 'go') + '</a>' +
+        '<a class="li" href="#/audit" style="border-radius:12px">' + I('clock') +
+        '<div class="nm"><b>السجل</b><small>كل حركة ووقتها</small></div>' + I('next', 'go') + '</a></div>';
+    }
+    out += '<div class="card"><div class="card-head"><h3>الحساب</h3></div>' +
+      '<div class="kv"><span class="muted">الإيميل</span><b>' + u.email + '</b></div>' +
+      '<div class="kv"><span class="muted">الدور</span><b>' + (Store.isAdmin(u) ? 'أدمن — صاحب المكان' : 'مساعد') + '</b></div>' +
+      '<div class="btn-row"><button class="btn ghost" onclick="App.logout()">خروج</button>' +
+      '<button class="btn ghost" onclick="Screens.resetDemo()">رجّع البيانات التجريبية</button></div></div>';
+    out += '<div class="note">البرنامج لسه على <b>بيانات تجريبية</b> في المتصفح. أول ما تتحدد قاعدة البيانات، الأرقام دي هتتبدل ببياناتك الحقيقية.</div>';
+    return out;
+  };
+  S.saveSettings = function () {
+    var s = Store.settings();
+    Store.saveSettings({
+      monthPrice: Number(document.getElementById('s_month').value || s.monthPrice),
+      sessionPrice: Number(document.getElementById('s_session').value || s.sessionPrice),
+      alertAfter: Number(document.getElementById('s_alert').value || s.alertAfter)
+    });
+    UI.toast('اتحفظت الإعدادات'); App.render();
+  };
+  S.resetDemo = function () { Store.reset(); UI.toast('رجعت البيانات التجريبية'); App.render(); };
+
+  /* ---------- الصلاحيات ---------- */
+  S.perms = function () {
+    var users = Store.users();
+    var out = '<div class="page-title">مين بيفتح إيه</div><div class="page-sub">الأدمن بس هو اللي بيعدل هنا</div>';
+    users.forEach(function (u) {
+      var isA = u.role === 'ADMIN';
+      var on = isA ? PARTS.length : (u.parts || []).length;
+      out += '<div class="card"><div class="card-head"><h3>' + u.name + '</h3>' +
+        '<span class="badge ' + (isA ? '' : 'grey') + '">' + (isA ? 'أدمن' : on + ' أجزاء') + '</span></div>' +
+        '<div class="t2 muted" style="margin-bottom:8px">' + (isA ? 'صاحب المكان' : 'مساعد') + '</div>' +
+        '<div class="chips">' + PARTS.map(function (p) {
+          var has = isA || (u.parts || []).indexOf(p.key) !== -1;
+          return '<span class="chip sm ' + (has ? 'ok' : 'off') + '">' + (has ? '✓ ' : '+ ') + p.label + '</span>';
+        }).join('') + '</div>' +
+        '<div class="t2 muted" style="margin-top:8px">' + on + ' مفعّلة · ' + (PARTS.length - on) + ' مقفولة</div>' +
+        (isA ? '<div class="note">هو الوحيد اللي بيضيف مساعدين ويوافق على طلبات التعديل.</div>' :
+          '<div class="note">النطاق: ' + ((u.scope || {}).type === 'all' ? 'كل المجموعات' : ((u.scope || {}).groups || []).join('، ')) +
+          ' · المستوى: ' + (LEVELS.filter(function (l) { return l.key === u.level; })[0] || {}).label +
+          '</div><div class="btn-row"><button class="btn ghost sm" onclick="Screens.editUser(\'' + u.email + '\')">تعديل</button>' +
+          '<button class="btn ghost sm" onclick="Screens.delUser(\'' + u.email + '\')">حذف</button></div>') +
+        '</div>';
+    });
+    out += '<button class="btn ghost" onclick="Screens.editUser(\'\')">' + I('plus') + ' إضافة مساعد</button>';
+    out += '<div class="note">الجزء اللي المساعد مش مسموح له بيه مش بيظهرله خالص، مش بيظهر مقفول. وأي تعديل أو إلغاء لحاجة اتسجلت قبل كده بيبقى طلب موافقة للأدمن.</div>';
+    return out;
+  };
+
+  S.editUser = function (email) {
+    var u = Store.users().filter(function (x) { return x.email === email; })[0] ||
+      { email: '', name: '', role: 'ASSISTANT', active: true, parts: [], scope: { type: 'groups', groups: [] }, level: 'view' };
+    var groups = Store.allGroups();
+    UI.sheet('<h3>' + (email ? 'تعديل ' + u.name : 'إضافة مساعد') + '</h3>' +
+      '<label class="field"><span>الاسم</span><input class="input" id="u_name" value="' + u.name + '"></label>' +
+      '<label class="field"><span>إيميل Google</span><input class="input" id="u_email" value="' + u.email + '" ' + (email ? 'readonly' : '') + '></label>' +
+      '<div class="muted small" style="margin:8px 0 6px">الأجزاء</div>' +
+      '<div class="chips" id="u_parts">' + PARTS.map(function (p) {
+        var has = (u.parts || []).indexOf(p.key) !== -1;
+        return '<button class="chip sm ' + (has ? 'ok' : '') + '" data-k="' + p.key + '" onclick="this.classList.toggle(\'ok\')">' + p.label + '</button>';
+      }).join('') + '</div>' +
+      '<div class="muted small" style="margin:10px 0 6px">النطاق</div>' +
+      '<div class="chips" id="u_scope">' +
+      '<button class="chip sm ' + (u.scope.type === 'all' ? 'ok' : '') + '" data-all="1" onclick="Screens.scopeAll(this)">كل المجموعات</button>' +
+      groups.map(function (g) {
+        var has = u.scope.type === 'groups' && (u.scope.groups || []).indexOf(g.name) !== -1;
+        return '<button class="chip sm ' + (has ? 'ok' : '') + '" data-g="' + g.name + '" onclick="this.classList.toggle(\'ok\');Screens.scopeClearAll()">' + g.name + '</button>';
+      }).join('') + '</div>' +
+      '<div class="muted small" style="margin:10px 0 6px">المستوى</div>' +
+      '<div class="chips" id="u_level">' + LEVELS.map(function (l) {
+        return '<button class="chip sm ' + (u.level === l.key ? 'ok' : '') + '" data-l="' + l.key + '" onclick="Screens.pickLevel(this)">' + l.label + '</button>';
+      }).join('') + '</div>' +
+      '<div style="margin-top:14px"><button class="btn primary" onclick="Screens.saveUser(\'' + email + '\')">حفظ</button></div>');
+  };
+  S.scopeAll = function (b) {
+    var on = !b.classList.contains('ok');
+    Array.prototype.forEach.call(document.querySelectorAll('#u_scope [data-g]'), function (x) { x.classList.remove('ok'); });
+    b.classList.toggle('ok', on);
+  };
+  S.scopeClearAll = function () {
+    var all = document.querySelector('#u_scope [data-all]');
+    if (all) all.classList.remove('ok');
+  };
+  S.pickLevel = function (b) {
+    Array.prototype.forEach.call(document.querySelectorAll('#u_level [data-l]'), function (x) { x.classList.remove('ok'); });
+    b.classList.add('ok');
+  };
+  S.saveUser = function (email) {
+    var parts = Array.prototype.map.call(document.querySelectorAll('#u_parts .ok'), function (x) { return x.dataset.k; });
+    var all = document.querySelector('#u_scope [data-all]');
+    var groups = Array.prototype.map.call(document.querySelectorAll('#u_scope [data-g].ok'), function (x) { return x.dataset.g; });
+    var level = (document.querySelector('#u_level .ok') || {}).dataset;
+    var u = {
+      email: (document.getElementById('u_email').value || '').trim(),
+      name: (document.getElementById('u_name').value || '').trim(),
+      role: 'ASSISTANT', active: true, parts: parts,
+      scope: all && all.classList.contains('ok') ? { type: 'all', groups: [] } : { type: 'groups', groups: groups },
+      level: level ? level.l : 'view'
+    };
+    if (!u.email || !u.name) return UI.toast('الاسم والإيميل مطلوبين');
+    Store.saveUser(u);
+    UI.closeSheet(); UI.toast('اتحفظت الصلاحيات'); App.render();
+  };
+  S.delUser = function (email) {
+    UI.sheet('<h3>حذف مساعد</h3><div class="muted small" style="margin-bottom:12px">هيتشال حسابه من البرنامج. السجل بيفضل زي ما هو.</div>' +
+      '<button class="btn primary" onclick="Screens.doDel(\'' + email + '\')">احذف</button>');
+  };
+  S.doDel = function (email) { Store.removeUser(email); UI.closeSheet(); UI.toast('اتحذف'); App.render(); };
+
+  /* ---------- المزيد ---------- */
+  S.more = function () {
+    var u = Store.currentUser();
+    var items = [
+      ['#/attendance', 'check', 'تسجيل الحضور', 'attendance'],
+      ['#/attlog', 'clock', 'سجل الحضور', 'attendance'],
+      ['#/absences', 'users', 'الغياب والتعويضات', 'absences'],
+      ['#/missing', 'star', 'حصص ناقصة', 'grades'],
+      ['#/groups', 'users', 'المجموعات', 'students'],
+      ['#/payments', 'wallet', 'المدفوعات', 'payments'],
+      ['#/payfollow', 'money', 'متابعة الدفع', 'payfollow'],
+      ['#/contact', 'msg', 'متابعة التواصل', 'contact'],
+      ['#/messages', 'msg', 'الرسائل', 'messages'],
+      ['#/scan', 'scan', 'مسح الكود', 'students']
+    ];
+    var out = '<div class="page-title">المزيد</div><div class="page-sub">' + u.name + ' · ' + (Store.isAdmin(u) ? 'أدمن' : 'مساعد') + '</div>';
+    out += '<div class="list">';
+    items.forEach(function (it) {
+      if (!Store.can(u, it[3])) return;
+      out += '<a class="li" href="' + it[0] + '"><span class="code">' + I(it[1]) + '</span>' +
+        '<div class="nm"><b>' + it[2] + '</b></div>' + I('next', 'go') + '</a>';
+    });
+    if (Store.isAdmin(u)) {
+      out += '<a class="li" href="#/reports"><span class="code">' + I('chart') + '</span><div class="nm"><b>التقارير</b></div>' + I('next', 'go') + '</a>' +
+        '<a class="li" href="#/perms"><span class="code">' + I('users') + '</span><div class="nm"><b>الموظفين والصلاحيات</b></div>' + I('next', 'go') + '</a>' +
+        '<a class="li" href="#/audit"><span class="code">' + I('clock') + '</span><div class="nm"><b>السجل</b></div>' + I('next', 'go') + '</a>';
+    }
+    out += '<a class="li" href="#/settings"><span class="code">' + I('gear') + '</span><div class="nm"><b>الإعدادات</b></div>' + I('next', 'go') + '</a>';
+    out += '</div>';
+    return out;
+  };
+})();

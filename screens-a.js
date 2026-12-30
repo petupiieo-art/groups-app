@@ -1,0 +1,305 @@
+/* screens-a.js — النهارده، الطلاب، كرت الطالب، الدرجات، QR، المسح */
+(function () {
+  'use strict';
+  var S = window.Screens = window.Screens || {};
+  var I = UI.icon;
+
+  S.home = function () {
+    var d = Store.dashboard();
+    var u = Store.currentUser();
+    var h = new Date().getHours();
+    var hi = h < 12 ? 'صباح الخير' : h < 18 ? 'مساء الخير' : 'مساء الخير';
+
+    var out = '<div class="top"><div><div class="hi">' + hi + '</div><div class="name">' + u.name + '</div></div>' +
+      '<a class="avatar" href="#/settings">' + UI.initials(u.name) + '</a></div>';
+
+    out += '<div class="hero"><div class="grow" style="flex:1">' +
+      '<div class="label">مدفوع ' + d.month + '</div>' +
+      '<div class="big num">' + UI.money(d.collected) + '<small>ج.م</small></div>' +
+      '<div class="sub">من ' + UI.money(d.expected) + ' · فاضل <b>' + UI.money(d.open) + '</b></div></div>' +
+      UI.ring(d.collectPct, { cap: 'التحصيل' }) + '</div>';
+
+    out += '<div class="stats">' +
+      '<div class="stat"><div class="k">طلاب</div><div class="v num">' + d.students + '</div></div>' +
+      '<div class="stat"><div class="k">حضور</div><div class="v num">' + (d.attendPct === null ? '—' : d.attendPct + '%') + '</div></div>' +
+      '<div class="stat alert"><div class="k">متابعة عاجلة</div><div class="v num">' + d.followCount + '</div></div></div>';
+
+    out += '<div class="card"><div class="card-head"><h3>حصص النهارده</h3>' +
+      '<a class="act" href="#/attendance">الجدول</a></div>';
+    if (!d.todaySessions.length) {
+      out += '<div class="empty">مفيش حصص النهارده</div>';
+    } else {
+      d.todaySessions.forEach(function (s) {
+        out += '<div class="row"><span class="dot ' + (s.done ? '' : 'amber') + '"></span>' +
+          '<div class="grow"><div class="t1">' + s.group + '</div><div class="t2">' + s.time + ' · ' + s.place + '</div></div>' +
+          '<div class="end">' + (s.done ? '<span class="chip ok sm">اتسجلت</span>'
+            : '<a class="chip on sm" href="#/attendance?group=' + encodeURIComponent(s.group) + '">سجّل</a>') + '</div></div>';
+      });
+    }
+    out += '</div>';
+
+    out += '<div class="card"><div class="card-head"><h3>محتاجين متابعة</h3><a class="act" href="#/absences">الكل</a></div>';
+    if (!d.follow.length) out += '<div class="empty">كل الطلاب تمام</div>';
+    d.follow.forEach(function (f) {
+      out += '<div class="row" onclick="location.hash=\'#/student/' + f.code + '\'">' +
+        '<div class="grow"><div class="t1">' + f.name + '</div><div class="t2">' + f.detail + '</div></div>' +
+        '<div class="end"><span class="chip ' + (f.tone === 'red' ? 'no' : 'warn') + ' sm">' + f.kind + '</span></div></div>';
+    });
+    out += '</div>';
+
+    out += '<div class="card"><div class="card-head"><h3>تحصيل المجموعات</h3><a class="act teal" href="#/reports">التقارير</a></div>';
+    d.perGroup.forEach(function (g) {
+      out += '<div style="padding:7px 0"><div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:5px">' +
+        '<span>' + g.name + '</span><span class="num muted">' + g.share + '%</span></div>' +
+        '<div class="bar"><i style="width:' + Math.min(100, g.share) + '%"></i></div></div>';
+    });
+    out += '</div>';
+    return out;
+  };
+
+  S.students = function (params) {
+    var q = params.q || '';
+    var group = params.group || '';
+    var list = Store.students(q, group);
+    var groups = Store.groups();
+    var out = '<div class="page-title">الطلاب</div><div class="page-sub">' + list.length + ' طالب' +
+      (group ? ' في ' + group : '') + '</div>';
+    out += '<div class="search">' + I('search') +
+      '<input id="q" placeholder="دوّر بالاسم أو الكود أو الموبايل" value="' + q.replace(/"/g, '&quot;') + '"></div>';
+    out += '<div class="chips" style="margin-bottom:12px">' +
+      '<a class="chip ' + (group ? 'off' : 'on') + '" href="#/students">الكل</a>' +
+      groups.map(function (g) {
+        return '<a class="chip ' + (group === g.name ? 'on' : '') + '" href="#/students?group=' +
+          encodeURIComponent(g.name) + '">' + g.name + '</a>';
+      }).join('') + '</div>';
+
+    out += '<div class="list">';
+    if (!list.length) out += '<div class="empty">مفيش طالب بالاسم ده</div>';
+    list.forEach(function (s) {
+      var st = Store.student(s.code).stats;
+      out += '<div class="li" onclick="location.hash=\'#/student/' + s.code + '\'">' +
+        '<div class="code num">' + s.code + '</div>' +
+        '<div class="nm"><b>' + s.name + '</b><small>' + s.group + ' · ' +
+        (st.pct === null ? 'مفيش حضور' : st.pct + '% حضور') + '</small></div>' +
+        '<span class="chip ' + (st.absent >= 3 ? 'no' : st.absent ? 'warn' : 'ok') + ' sm">' +
+        (st.absent ? st.absent + ' غياب' : 'منتظم') + '</span>' +
+        I('next', 'go') + '</div>';
+    });
+    out += '</div>';
+    out += '<div style="margin-top:12px"><a class="btn ghost" href="#/student/new">' + I('plus') + ' إضافة طالب</a></div>';
+    return out;
+  };
+
+  S.student = function (params) {
+    if (params.code === 'new') return S.studentNew();
+    var r = Store.student(params.code);
+    if (!r) return '<div class="empty">مفيش طالب بالكود ده</div>';
+    var s = r.student, st = r.stats, m = r.money, g = r.grades;
+
+    var out = '<a class="back" href="#/students">' + I('back') + ' كل الطلاب</a>' +
+      '<div class="page-title">' + s.name + '</div><div class="page-sub">كود ' + s.code + ' · ' + s.group + '</div>';
+
+    out += '<div class="hero"><div style="flex:1">' +
+      '<div class="label">' + s.group + '</div>' +
+      '<div style="font-size:17px;font-weight:700;margin:2px 0 4px">' + s.grade + ' · كود ' + s.code + '</div>' +
+      '<div class="sub">' + st.present + ' حاضر · ' + st.absent + ' غياب · ' + st.excused + ' معتذر</div></div>' +
+      UI.ring(st.pct, { cap: 'حضور' }) + '</div>';
+
+    out += '<div class="stats">' +
+      '<div class="stat"><div class="k">مدفوع ديسمبر</div><div class="v num">' + UI.money(m.paid) + '</div></div>' +
+      '<div class="stat"><div class="k">متبقي</div><div class="v num">' + UI.money(m.open) + '</div></div>' +
+      '<div class="stat"><div class="k">غياب مفتوح</div><div class="v num">' + st.absent + '</div></div></div>';
+
+    out += '<div class="grid2" style="margin-bottom:12px">' +
+      '<a class="btn ghost" href="tel:' + (s.phone || '') + '">' + I('phone') + ' كلّم الطالب</a>' +
+      '<a class="btn primary" href="tel:' + (s.parent || '') + '">' + I('phone') + ' كلّم ولي الأمر</a></div>';
+
+    out += '<div class="card"><div class="card-head"><h3>الدرجات</h3>' +
+      '<a class="act" href="#/grades/' + s.code + '">كل الدرجات</a></div>';
+    if (!g.sessions.length) out += '<div class="empty">مفيش درجات مسجلة</div>';
+    else {
+      var last = g.sessions[0];
+      out += '<div class="row"><div class="grow"><div class="t1">آخر حصة ' + UI.niceDate(last.date) + '</div>' +
+        '<div class="t2">من ' + last.max + ' · متوسط ' + g.avg.toFixed(1) + '</div></div>' +
+        '<div class="end"><span class="chip ok">' + last.score + '</span></div></div>';
+    }
+    out += '</div>';
+
+    out += '<div class="card"><div class="card-head"><h3>الفلوس</h3>' +
+      '<a class="act" href="#/payments?code=' + s.code + '">كل المدفوعات</a></div>';
+    if (!m.rows.length) out += '<div class="empty">مفيش دفعات</div>';
+    else {
+      var p = m.rows[m.rows.length - 1];
+      out += '<div class="row"><span class="dot"></span><div class="grow"><div class="t1">' + p.month +
+        ' · ' + (p.method || 'كاش') + '</div><div class="t2">مدفوع ' + UI.money(p.amount) + ' ج.م · متبقي ' +
+        UI.money(m.open) + '</div></div><div class="end"><span class="chip ok sm">مدفوع</span></div></div>';
+    }
+    out += '</div>';
+
+    out += '<div class="card"><div class="card-head"><h3>الغياب والتعويض</h3>' +
+      '<a class="act teal" href="#/absences">السجل</a></div>';
+    var abs = st.rows.filter(function (x) { return x.status !== 'حاضر'; });
+    if (!abs.length) out += '<div class="empty">مفيش غياب</div>';
+    abs.slice(0, 3).forEach(function (a) {
+      out += '<div class="row"><span class="dot ' + (a.status === 'غائب' ? 'amber' : 'grey') + '"></span>' +
+        '<div class="grow"><div class="t1">' + (a.status === 'غائب' ? 'غياب' : 'اعتذار') + ' ' + UI.niceDate(a.date) + '</div>' +
+        '<div class="t2">' + (a.status === 'غائب' ? 'مستني حصة تعويض' : 'اتعذر قبل الحصة') + '</div></div></div>';
+    });
+    out += '</div>';
+
+    out += '<div class="grid2"><a class="btn ghost" href="#/qr/' + s.code + '">' + I('qr') + ' كود الطالب</a>' +
+      '<a class="btn ghost" href="#/messages/' + s.code + '">' + I('msg') + ' رسالة</a></div>';
+    return out;
+  };
+
+  S.studentNew = function () {
+    var groups = Store.allGroups();
+    return '<a class="back" href="#/students">' + I('back') + ' كل الطلاب</a>' +
+      '<div class="page-title">إضافة طالب</div><div class="page-sub">الكود بيتولد لوحده لو سيبته فاضي</div>' +
+      '<div class="card"><label class="field"><span>اسم الطالب</span><input class="input" id="f_name"></label>' +
+      '<label class="field"><span>موبايل الطالب</span><input class="input" id="f_phone" inputmode="tel"></label>' +
+      '<label class="field"><span>موبايل ولي الأمر</span><input class="input" id="f_parent" inputmode="tel"></label>' +
+      '<label class="field"><span>المجموعة</span><select class="input" id="f_group">' +
+      groups.map(function (g) { return '<option>' + g.name + '</option>'; }).join('') + '</select></label>' +
+      '<label class="field"><span>الصف</span><input class="input" id="f_grade" value="تالته ثانوي"></label>' +
+      '<button class="btn primary" onclick="Screens.saveNewStudent()">حفظ الطالب</button></div>';
+  };
+
+  S.saveNewStudent = function () {
+    var name = (document.getElementById('f_name').value || '').trim();
+    if (!name) return UI.toast('اكتب اسم الطالب');
+    var max = 0;
+    Store.students().forEach(function (s) { max = Math.max(max, Number(s.code) || 0); });
+    Store.saveStudent({
+      code: String(max + 1), name: name,
+      phone: (document.getElementById('f_phone').value || '').trim(),
+      parent: (document.getElementById('f_parent').value || '').trim(),
+      group: document.getElementById('f_group').value,
+      grade: (document.getElementById('f_grade').value || '').trim(),
+      joined: UI.todayISO(), status: 'منتظم'
+    });
+    UI.toast('اتحفظ الطالب');
+    location.hash = '#/students';
+  };
+
+  S.grades = function (params) {
+    var r = Store.student(params.code);
+    if (!r) return '<div class="empty">مفيش طالب</div>';
+    var s = r.student, g = r.grades;
+    var out = '<a class="back" href="#/student/' + s.code + '">' + I('back') + ' ' + s.name + '</a>' +
+      '<div class="page-title">الدرجات</div><div class="page-sub">' + s.group + ' · مادة واحدة</div>';
+
+    out += '<div class="hero"><div style="flex:1">' +
+      '<div class="label">' + s.group + '</div>' +
+      '<div style="font-size:17px;font-weight:700;margin:2px 0 4px">' + g.sessions.length + ' حصة · من 20</div>' +
+      '<div class="sub">' + (g.full.length ? 'الامتحان الشامل ' + g.full[0].score + ' من ' + g.full[0].max : 'مفيش امتحان شامل') + '</div></div>' +
+      UI.ring(g.pct, { honey: true, cap: 'متوسط الحصص' }) + '</div>';
+
+    out += '<div class="card"><div class="card-head"><h3>درجات الحصص</h3>' +
+      '<a class="act" onclick="Screens.addGrade(\'' + s.code + '\',\'session\')">+ سجّل درجة</a></div>';
+    if (!g.sessions.length) out += '<div class="empty">مفيش درجات</div>';
+    g.sessions.forEach(function (x) {
+      out += '<div class="row"><span class="dot"></span><div class="grow"><div class="t1">حصة ' + UI.niceDate(x.date) + '</div>' +
+        '<div class="t2">من ' + x.max + '</div></div><div class="end"><span class="chip ok">' + x.score + '</span></div></div>';
+    });
+    out += '<div class="note">الحصص أسبوعية وبتتأجل أحيانًا، والحصة اللي ما اتسجلتش بتفضل ظاهرة ناقصة.</div></div>';
+
+    out += '<div class="card"><div class="card-head"><h3>الامتحانات الشاملة</h3>' +
+      '<a class="act" onclick="Screens.addGrade(\'' + s.code + '\',\'full\')">+ امتحان جديد</a></div>';
+    if (!g.full.length) out += '<div class="empty">مفيش امتحان شامل</div>';
+    g.full.forEach(function (x) {
+      out += '<div class="row"><span class="dot ' + (x.score >= x.max * 0.5 ? '' : 'grey') + '"></span>' +
+        '<div class="grow"><div class="t1">' + x.exam + '</div><div class="t2">' + UI.niceDate(x.date) + ' · من ' + x.max + '</div></div>' +
+        '<div class="end"><span class="chip ' + (x.score >= x.max * 0.5 ? 'on' : 'no') + '">' + x.score + '</span></div></div>';
+    });
+    out += '</div>';
+    return out;
+  };
+
+  S.addGrade = function (code, kind) {
+    UI.sheet('<h3>' + (kind === 'full' ? 'امتحان شامل' : 'درجة حصة') + '</h3>' +
+      '<label class="field"><span>التاريخ</span><input class="input" type="date" id="g_date" value="' + UI.todayISO() + '"></label>' +
+      '<label class="field"><span>الدرجة</span><input class="input" id="g_score" inputmode="numeric"></label>' +
+      '<label class="field"><span>من</span><input class="input" id="g_max" inputmode="numeric" value="' + (kind === 'full' ? 100 : 20) + '"></label>' +
+      (kind === 'full' ? '<label class="field"><span>اسم الامتحان</span><input class="input" id="g_exam" value="الامتحان الشامل"></label>' : '') +
+      '<button class="btn primary" onclick="Screens.saveGrade(\'' + code + '\',\'' + kind + '\')">حفظ</button>');
+  };
+
+  S.saveGrade = function (code, kind) {
+    var score = document.getElementById('g_score').value;
+    if (score === '') return UI.toast('اكتب الدرجة');
+    var max = document.getElementById('g_max').value || (kind === 'full' ? 100 : 20);
+    var exam = kind === 'full' ? (document.getElementById('g_exam').value || 'امتحان شامل') : 'درجة الحصة';
+    Store.saveGrade(code, document.getElementById('g_date').value, score, max, kind, exam);
+    UI.closeSheet(); UI.toast('اتحفظت الدرجة'); App.render();
+  };
+
+  S.qr = function (params) {
+    var r = Store.student(params.code);
+    if (!r) return '<div class="empty">مفيش طالب</div>';
+    var s = r.student;
+    return '<a class="back" href="#/student/' + s.code + '">' + I('back') + ' ' + s.name + '</a>' +
+      '<div class="page-title">كود الطالب</div><div class="page-sub">نفس الكود بيفتح الكرت وبيتسجل بيه الحضور</div>' +
+      '<div class="card" style="text-align:center"><div class="qr" id="qrbox" style="max-width:260px"></div>' +
+      '<div style="margin-top:14px;font-size:20px;font-weight:800">' + s.name + '</div>' +
+      '<div class="muted">كود ' + s.code + ' · ' + s.group + '</div>' +
+      '<div class="note">الكود ده ثابت للطالب. اطبعه أو صوّره، والمسح بيفتح الكرت على طول.</div></div>';
+  };
+
+  S.scan = function () {
+    return '<div class="page-title">مسح الكود</div><div class="page-sub">وجّه الكاميرا على كود الطالب</div>' +
+      '<div class="card tight"><div class="cam" id="cam"><video id="video" playsinline muted></video>' +
+      '<div class="frame"></div><div class="hint">حط الكود جوه المربع</div></div>' +
+      '<div class="btn-row"><button class="btn ghost" onclick="Screens.scanStop()">قفّل الكاميرا</button>' +
+      '<button class="btn primary" onclick="Screens.scanStart()">شغّل الكاميرا</button></div></div>' +
+      '<div class="card"><div class="card-head"><h3>أو اكتب الكود</h3></div>' +
+      '<div style="display:flex;gap:8px"><input class="input" id="manual_code" inputmode="numeric" placeholder="كود الطالب">' +
+      '<button class="btn primary" style="width:auto;padding:11px 16px" onclick="Screens.openCode()">افتح</button></div>' +
+      '<div class="note">لو الكاميرا مش مسموحة، اكتب الكود وافتح الكرت.</div></div>';
+  };
+
+  S.openCode = function () {
+    var c = (document.getElementById('manual_code').value || '').trim();
+    if (!c) return UI.toast('اكتب الكود');
+    var r = Store.student(c);
+    if (!r) return UI.toast('مفيش طالب بالكود ده');
+    location.hash = '#/student/' + c;
+  };
+
+  var stream = null, raf = null, detector = null;
+  S.scanStart = function () {
+    var v = document.getElementById('video');
+    if (!v) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return UI.toast('الكاميرا مش متاحة على الجهاز ده');
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } }).then(function (st) {
+      stream = st; v.srcObject = st; v.play();
+      if ('BarcodeDetector' in window) {
+        detector = new window.BarcodeDetector({ formats: ['qr_code'] });
+        loop();
+      } else {
+        UI.toast('المتصفح ده مش بيفك الكود لوحده — اكتب الكود تحت');
+      }
+    }).catch(function () { UI.toast('لازم تسمح بالكاميرا'); });
+  };
+  function loop() {
+    var v = document.getElementById('video');
+    if (!v || !detector) return;
+    detector.detect(v).then(function (codes) {
+      if (codes && codes.length) {
+        var val = codes[0].rawValue || '';
+        var m = val.match(/(\d{1,6})/);
+        S.scanStop();
+        if (m && Store.student(m[1])) { UI.toast('اتفتح كرت الطالب'); location.hash = '#/student/' + m[1]; }
+        else UI.toast('الكود مش لطالب عندنا');
+        return;
+      }
+      raf = requestAnimationFrame(loop);
+    }).catch(function () { raf = requestAnimationFrame(loop); });
+  }
+  S.scanStop = function () {
+    if (raf) cancelAnimationFrame(raf);
+    raf = null;
+    if (stream) stream.getTracks().forEach(function (t) { t.stop(); });
+    stream = null;
+  };
+})();
