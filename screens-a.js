@@ -62,7 +62,7 @@
     var group = params.group || '';
     var list = Store.students(q, group);
     var groups = Store.groups();
-    var out = '<div class="page-title">الطلاب</div><div class="page-sub">' + list.length + ' طالب' +
+    var out = '<div class="page-title">الطلاب <a href="#/cards' + (group ? '?group=' + encodeURIComponent(group) : '') + '" style="float:left;font-size:12px;font-weight:700;color:var(--honey);text-decoration:none;margin-top:6px">' + I('qr') + ' كروت الـQR</a></div><div class="page-sub">' + list.length + ' طالب' +
       (group ? ' في ' + group : '') + '</div>';
     out += '<div class="search">' + I('search') +
       '<input id="q" placeholder="دوّر بالاسم أو الكود أو الموبايل" value="' + q.replace(/"/g, '&quot;') + '"></div>';
