@@ -226,7 +226,9 @@
         return { session_id: sid, student_id: MAP[r.code], status: r.status === 'حاضر' ? 'present' : r.status === 'غائب' ? 'absent' : 'excused' };
       });
       if (body.length) await SB.insert('attendance?on_conflict=session_id,student_id', body);
-      logWrite('حفظ حضور', group + ' — ' + body.length + ' طالب');
+      var clears = rows.filter(function (r) { return r.id && !r.status; });
+      for (var i = 0; i < clears.length; i++) await SB.remove('attendance', 'id=eq.' + clears[i].id);
+      logWrite('حفظ حضور', group + ' — ' + body.length + ' طالب' + (clears.length ? ' · مسح ' + clears.length : ''));
       await refresh(['attendance', 'log']);
       return true;
     },
