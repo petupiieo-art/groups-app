@@ -101,23 +101,70 @@
   /* ---------- سجل الحضور ---------- */
   S.attLog = function () {
     var rows = Store.attendanceLog();
-    var byDate = {};
-    rows.forEach(function (r) { (byDate[r.date] = byDate[r.date] || []).push(r); });
-    var out = '<div class="page-title">سجل الحضور</div><div class="page-sub">' + rows.length + ' تسجيل</div>';
-    var dates = Object.keys(byDate).sort().reverse().slice(0, 12);
-    if (!dates.length) out += '<div class="empty">مفيش تسجيلات</div>';
-    dates.forEach(function (d) {
-      var list = byDate[d];
+    var byKey = {};
+    rows.forEach(function (r) { var k = r.group + '|' + r.date; (byKey[k] = byKey[k] || []).push(r); });
+    var keys = Object.keys(byKey).sort(function (a, b) { return a.split('|')[1] < b.split('|')[1] ? 1 : -1; }).slice(0, 20);
+    var out = '<div class="page-title">سجل الحضور</div><div class="page-sub">' + rows.length + ' تسجيل · اضغط الحصة تشوف مين حضر</div>';
+    if (!keys.length) out += '<div class="empty">مفيش تسجيلات</div>';
+    keys.forEach(function (k) {
+      var list = byKey[k], g = list[0].group, d = list[0].date;
       var p = list.filter(function (x) { return x.status === 'حاضر'; }).length;
-      out += '<div class="card"><div class="card-head"><h3>' + UI.dayName(d) + ' ' + UI.niceDate(d) + '</h3>' +
-        '<span class="badge teal">' + p + '/' + list.length + '</span></div>';
-      list.slice(0, 4).forEach(function (r) {
-        out += '<div class="row"><span class="dot ' + (r.status === 'حاضر' ? '' : r.status === 'غائب' ? 'red' : 'amber') + '"></span>' +
-          '<div class="grow"><div class="t1">' + UI.esc(r.name) + '</div><div class="t2">' + UI.esc(r.group) + '</div></div>' +
-          '<div class="end">' + UI.statusChip(r.status) + '</div></div>';
-      });
-      if (list.length > 4) out += '<div class="small dim" style="padding-top:8px">و' + (list.length - 4) + ' كمان</div>';
-      out += '</div>';
+      out += '<a class="card" href="#/session?group=' + encodeURIComponent(g) + '&date=' + d + '">' +
+        '<div class="card-head"><h3>' + UI.dayName(d) + ' ' + UI.niceDate(d) + '</h3>' +
+        '<span class="badge teal">' + p + '/' + list.length + '</span></div>' +
+        '<div class="row" style="border-top:0"><div class="grow"><div class="t1">' + UI.esc(g) + '</div>' +
+        '<div class="t2">' + list.slice(0, 3).map(function (x) { return UI.esc(x.name); }).join(' · ') + (list.length > 3 ? ' و' + (list.length - 3) : '') + '</div></div>' + I('next', 'go') + '</div></a>';
+    });
+    return out;
+  };
+
+  /* ---------- حصة واحدة: مين حضر ---------- */
+  S.session = function (params) {
+    var group = params.group || '', date = params.date || '';
+    if (!group || !date) return '<div class="empty">اختار حصة من سجل الحضور</div>';
+    var rows = Store.attendanceDay(group, date);
+    var out = '<a class="back" href="#/attlog">' + I('back') + ' سجل الحضور</a>' +
+      '<div class="page-title">حصة ' + UI.esc(group) + '</div><div class="page-sub">' + UI.dayName(date) + ' ' + UI.niceDate(date) + '</div>';
+    var present = rows.filter(function (r) { return r.status === 'حاضر'; });
+    var absent = rows.filter(function (r) { return r.status === 'غائب'; });
+    var excused = rows.filter(function (r) { return r.status === 'معتذر'; });
+    out += '<div class="stats"><div class="stat"><div class="k">حاضر</div><div class="v num teal">' + present.length + '</div></div>' +
+      '<div class="stat"><div class="k">غايب</div><div class="v num" style="color:var(--red)">' + absent.length + '</div></div>' +
+      '<div class="stat"><div class="k">معتذر</div><div class="v num honey">' + excused.length + '</div></div></div>';
+    out += '<div class="card"><div class="card-head"><h3>اللي حضروا</h3><span class="badge teal">' + present.length + '</span></div>';
+    if (!present.length) out += '<div class="empty">محدش اتسجل حاضر</div>';
+    present.forEach(function (r) {
+      out += '<div class="row"><div class="grow"><div class="t1">' + UI.esc(r.name) + '</div><div class="t2">كود ' + r.code + '</div></div>' +
+        (r.makeupId ? '<div class="end"><span class="chip warn sm">تعويض</span></div>' : '') + '</div>';
+    });
+    out += '</div>';
+    out += '<div class="card"><div class="card-head"><h3>الباقي</h3></div>';
+    rows.filter(function (r) { return r.status !== 'حاضر'; }).forEach(function (r) {
+      out += '<div class="row"><div class="grow"><div class="t1">' + UI.esc(r.name) + '</div><div class="t2">كود ' + r.code + '</div></div>' +
+        '<div class="end">' + UI.statusChip(r.status) + '</div></div>';
+    });
+    out += '</div>';
+    out += '<a class="btn ghost" href="#/attendance?group=' + encodeURIComponent(group) + '&date=' + date + '">افتح تسجيل الحضور</a>';
+    return out;
+  };
+
+  /* ---------- تعويضات أونلاين ---------- */
+  S.online = function () {
+    var rows = Store.onlineMakeups ? Store.onlineMakeups() : [];
+    var pending = rows.filter(function (r) { return r.status === 'pending'; });
+    var done = rows.filter(function (r) { return r.status === 'done'; });
+    var out = '<div class="page-title">تعويضات أونلاين</div><div class="page-sub">' + pending.length + ' مستني · ' + done.length + ' اتعمل</div>';
+    if (!rows.length) out += '<div class="empty">مفيش تعويضات أونلاين</div>';
+    rows.forEach(function (r) {
+      out += '<div class="card tight"><div class="row" style="border-top:0">' +
+        '<div class="grow" onclick="location.hash=\'#/record/' + r.code + '\'"><div class="t1">' + UI.esc(r.name) + '</div>' +
+        '<div class="t2">كود ' + r.code + ' · ' + UI.esc(r.group) + '</div></div>' +
+        '<div class="end"><span class="chip ' + (r.status === 'done' ? 'ok' : 'warn') + ' sm">' + (r.status === 'done' ? 'اتعمل' : 'مستني') + '</span></div></div>' +
+        '<div class="small dim" style="margin-top:6px">حصة أونلاين · ' + UI.niceDate(r.date) + '</div>' +
+        (r.status === 'pending' ? '<div style="display:flex;gap:8px;margin-top:8px">' +
+          '<button class="chip sm" data-id="' + r.id + '" data-code="' + r.code + '" onclick="Screens.repoint(this.dataset.id, this.dataset.code)">غيّر الوجهة</button>' +
+          '<button class="chip ok sm" data-id="' + r.id + '" onclick="Screens.doneMakeup(this.dataset.id)">تم</button></div>' : '') +
+        '</div>';
     });
     return out;
   };
@@ -602,6 +649,7 @@
       ['#/payments', 'wallet', 'المدفوعات', 'payments'],
       ['#/payfollow', 'money', 'متابعة الدفع', 'payfollow'],
       ['#/contact', 'msg', 'متابعة التواصل', 'contact'],
+      ['#/online', 'moon', 'تعويضات أونلاين', 'absences'],
       ['#/messages', 'msg', 'الرسائل', 'messages'],
       ['#/scan', 'scan', 'مسح الكود', 'students']
     ];
