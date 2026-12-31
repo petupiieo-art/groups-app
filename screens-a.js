@@ -156,7 +156,7 @@
         UI.money(m.open) + '</div></div><div class="end"><span class="chip ok sm">مدفوع</span></div></div>';
     }
     if (m.perSession) out += '<div class="note">الحساب بالحصة: ' + UI.money(m.unit) + ' ج.م × ' + m.attended + ' حصة = ' + UI.money(m.due) + ' ج.م</div>';
-    if (!m.perSession && (Store.isAdmin(Store.currentUser()) || Store.can(Store.currentUser(), 'payments'))) {
+    if (Store.isAdmin(Store.currentUser()) || Store.can(Store.currentUser(), 'payments')) {
       out += '<div class="btn-row" style="margin-top:10px"><button class="btn ghost sm" data-code="' + s.code + '" onclick="Screens.sellPackage(this.dataset.code)">بيع باكدج</button></div>';
     }
     out += '</div>';
@@ -259,7 +259,7 @@
 
   S.sellPackage = function (code) {
     var cfg = Store.settings();
-    UI.sheet('<h3>بيع باكدج</h3><div class="muted small" style="margin-bottom:10px">باكدج حصص في الشهر. كل حصة حضور بتتخصم من حصص الباكدج.</div>' +
+    UI.sheet('<h3>بيع باكدج</h3><div class="muted small" style="margin-bottom:10px">باكدج حصص في دورة المجموعة. كل حصة حضور بتتخصم من حصص الباكدج.</div>' +
       '<label class="field"><span>عدد الحصص</span><input class="input" id="pk_sessions" inputmode="numeric" value="4"></label>' +
       '<label class="field"><span>السعر (ج.م)</span><input class="input" id="pk_amount" inputmode="numeric" value="' + cfg.monthPrice + '"></label>' +
       '<label class="field"><span>طريقة الدفع</span><select class="input" id="pk_method"><option>كاش</option><option>فودافون كاش</option><option>إنستاباي</option><option>تحويل بنكي</option><option>فيزا</option></select></label>' +
