@@ -449,6 +449,25 @@
       await refresh(['makeups', 'log']);
       return true;
     },
+    onlineMakeups: function () {
+      return (DB.makeups || []).filter(function (m) { return m.mode === 'online'; }).map(function (m) {
+        var st = DB.students.filter(function (x) { return String(x.id) === String(m.student_id); })[0];
+        return { id: m.id, code: st ? st.code : '', name: st ? st.name : '', group: st ? st.group : '', date: m.date, status: m.status };
+      }).sort(function (a, b) { return String(a.date) < String(b.date) ? 1 : -1; });
+    },
+    studentRecord: function (code) {
+      var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
+      if (!s) return null;
+      var att = DB.attendance.filter(function (a) { return String(a.code) === String(code); })
+        .sort(function (a, b) { return String(a.date) < String(b.date) ? 1 : -1; });
+      var mk = (DB.makeups || []).filter(function (m) { return String(m.student_id) === String(s.id); }).map(function (m) {
+        var g = DB.groups.filter(function (x) { return String(x.id) === String(m.group_id); })[0];
+        return { id: m.id, mode: m.mode, group: g ? g.name : '', date: m.date, status: m.status };
+      }).sort(function (a, b) { return String(a.date) < String(b.date) ? 1 : -1; });
+      var gr = DB.grades.filter(function (x) { return String(x.code) === String(code); })
+        .sort(function (a, b) { return String(a.date) < String(b.date) ? 1 : -1; });
+      return { student: s, attendance: att, makeups: mk, grades: gr };
+    },
     pendingMakeups: function (code) {
       var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
       if (!s) return [];
