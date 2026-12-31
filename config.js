@@ -12,7 +12,7 @@ window.CONFIG = {
   SUPABASE_URL: 'https://mhgumnjoyvdcjiziislc.supabase.co',
   SUPABASE_ANON_KEY: 'sb_publishable_MZCZtU9hGmk7gail4iMFNQ_LfT1ch3z',
 
-  APP_NAME: 'مداد',
+  APP_NAME: 'مدار',
   APP_PAGE: 'app.html',
   SIGNIN_PAGE: 'index.html',
   MODE: 'live' // demo | live — بيتحدد لوحده من وجود API_URL
