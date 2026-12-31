@@ -107,6 +107,7 @@
         if (route.fn === 'students') { params.q = p.q.q || ''; params.group = p.q.group || ''; }
         if (route.fn === 'attendance') { params.group = p.q.group || ''; params.date = p.q.date || ''; }
         if (route.fn === 'session') { params.group = p.q.group || ''; params.date = p.q.date || ''; }
+        if (route.fn === 'record') params.code = m.params[0];
         if (route.fn === 'payments') params.code = p.q.code || '';
         if (route.fn === 'cards') params.group = p.q.group || '';
         if (route.fn === 'messages') params.code = (m.params && m.params[0]) || p.q.code || '';
