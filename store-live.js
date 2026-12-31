@@ -6,7 +6,7 @@
   if (!window.SB || !SB.isLive()) return;
 
   var DB = {
-    students: [], groups: [], attendance: [], grades: [], payments: [], dues: [], requests: [], sessions: [],
+    students: [], groups: [], attendance: [], grades: [], payments: [], dues: [], requests: [], sessions: [], makeups: [],
     users: [], settings: {}, log: [], session: null, loaded: false
   };
   var MAP = {}; // code -> student id, group name -> id
@@ -47,7 +47,8 @@
       want('exams') ? SB.select('exams', 'select=*,exam_groups(group_id),grades(student_id)&order=exam_date.desc') : null,
       want('requests') ? SB.select('requests', 'select=*&order=created_at.desc&limit=100') : null,
       want('dues') ? SB.select('dues', 'select=*') : null,
-      want('sessions') ? SB.select('sessions', 'select=id,group_id,session_date&order=session_date') : null
+      want('sessions') ? SB.select('sessions', 'select=id,group_id,session_date&order=session_date') : null,
+      want('makeups') ? SB.select('makeups', 'select=*&order=created_at.desc') : null
     ]);
 
     if (want('groups')) DB.groups = (res[0] || []).map(function (g) {
@@ -115,6 +116,9 @@
     });
 
     if (want('sessions')) DB.sessions = (res[11] || []).map(function (x) { return { id: x.id, group_id: x.group_id, date: x.session_date }; });
+    if (want('makeups')) DB.makeups = (res[12] || []).map(function (m) {
+      return { id: m.id, student_id: m.student_id, mode: m.mode, group_id: m.group_id, date: m.session_date, status: m.status, note: m.note || '' };
+    });
     if (want('log')) DB.log = (res[7] || []).map(function (l) { return { id: l.id, at: l.at || '', by: l.actor_email || '', email: l.actor_email, action: l.action, detail: l.detail || '' }; });
     DB.loaded = true;
     buildMaps();
@@ -264,7 +268,7 @@
         .sort(function (a, b) { return String(b.date) < String(a.date) ? -1 : String(b.date) > String(a.date) ? 1 : 0; });
       var full = g.filter(function (x) { return x.kind === 'full'; })
         .sort(function (a, b) { return String(b.date) < String(a.date) ? -1 : String(b.date) > String(a.date) ? 1 : 0; });
-      var makeups = g.filter(function (x) { return x.kind === 'makeup'; }).length;
+      var makeups = (DB.makeups || []).filter(function (m) { return String(m.student_id) === String(s.id) && m.status === 'done'; }).length;
       var openAbsences = Math.max(0, absent - makeups);
       var avg = sessions.length ? sessions.reduce(function (t, x) { return t + num(x.score); }, 0) / sessions.length : null;
       return {
@@ -318,10 +322,22 @@
     attendanceDay: function (group, date) {
       var u = myUser(), self = this;
       var list = self.students('', group);
-      return list.map(function (s) {
+      var rows = list.map(function (s) {
         var r = DB.attendance.filter(function (x) { return x.date === date && String(x.code) === String(s.code); })[0];
         return { id: r ? r.id : '', code: s.code, name: s.name, status: r ? r.status : '', by: r ? r.by : '' };
       });
+      // طلاب التعويض الموجّهين للحصة دي: بيظهروا في الحصة دي بس، ومش بيبقوا من المجموعة
+      var gid = DB.groupIds[group];
+      var have = rows.map(function (r) { return String(r.code); });
+      (DB.makeups || []).filter(function (m) {
+        return m.status === 'pending' && String(m.group_id) === String(gid) && String(m.date) === String(date);
+      }).forEach(function (m) {
+        var st = DB.students.filter(function (x) { return String(x.id) === String(m.student_id); })[0];
+        if (!st || have.indexOf(String(st.code)) !== -1) return;
+        var r = DB.attendance.filter(function (x) { return x.date === date && String(x.code) === String(st.code); })[0];
+        rows.push({ id: r ? r.id : '', code: st.code, name: st.name, status: r ? r.status : '', makeupId: m.id });
+      });
+      return rows;
     },
 
     saveAttendance: async function (group, date, rows) {
@@ -332,13 +348,18 @@
       if (body.length) await SB.insert('attendance?on_conflict=session_id,student_id', body);
       var clears = rows.filter(function (r) { return r.id && !r.status; });
       for (var i = 0; i < clears.length; i++) await SB.remove('attendance', 'id=eq.' + clears[i].id);
+      // التعويض: حاضر = خلص، غايب أو فاضي = يفضل مستني
+      var mkRows = rows.filter(function (r) { return r.makeupId; });
+      for (var k = 0; k < mkRows.length; k++) {
+        await SB.update('makeups', 'id=eq.' + mkRows[k].makeupId, { status: mkRows[k].status === 'حاضر' ? 'done' : 'pending' });
+      }
       // الباكدج: كل حصة حضور بتتخصم من حصص الشهر
       var pkgIds = rows.map(function (r) { return DB.students.filter(function (x) { return String(x.code) === String(r.code); })[0]; })
         .filter(function (st) { return st && st.paySystem === 'monthly'; })
         .map(function (st) { return st.id; });
       for (var j = 0; j < pkgIds.length; j++) { try { await SB.rpc('sync_package_usage', { p_student: pkgIds[j] }); } catch (e) {} }
       logWrite('حفظ حضور', group + ' — ' + body.length + ' طالب' + (clears.length ? ' · مسح ' + clears.length : ''));
-      await refresh(['attendance', 'dues', 'sessions', 'log']);
+      await refresh(['attendance', 'dues', 'sessions', 'makeups', 'log']);
       return true;
     },
 
@@ -416,21 +437,37 @@
       return true;
     },
 
-    saveMakeup: async function (code, date) {
+    saveMakeup: async function (code, mode, groupName, date) {
       var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
-      if (!s) return false;
-      var kindDb = 'makeup';
-      var title = 'حصة تعويض';
-      var exId = null;
-      var found = await SB.select('exams', 'select=id&kind=eq.' + kindDb + '&exam_date=eq.' + date + '&group_id=eq.' + s.groupId + '&title=eq.' + encodeURIComponent(title) + '&limit=1');
-      if (found && found.length) exId = found[0].id;
-      else {
-        var ex = await SB.insert('exams', [{ kind: kindDb, title: title, exam_date: date, group_id: s.groupId, max_score: 1 }]);
-        exId = ex[0].id;
-      }
-      await SB.insert('grades?on_conflict=exam_id,student_id', [{ exam_id: exId, student_id: s.id, score: null }]);
-      logWrite('تعويض', s.name + ' — ' + date);
-      await refresh(['grades', 'exams', 'log']);
+      if (!s) throw new Error('مفيش طالب بالكود ده');
+      var online = mode === 'online';
+      var gid = online ? null : DB.groupIds[groupName];
+      if (!online && !gid) throw new Error('اختار المجموعة اللي هيعوّض فيها');
+      if (!date) throw new Error('اختار تاريخ الحصة');
+      await SB.insert('makeups', [{ student_id: s.id, mode: online ? 'online' : 'center', group_id: gid, session_date: date, status: 'pending' }]);
+      logWrite('تعويض', s.name + ' — ' + (online ? 'أونلاين' : groupName) + ' — ' + date);
+      await refresh(['makeups', 'log']);
+      return true;
+    },
+    pendingMakeups: function (code) {
+      var s = DB.students.filter(function (x) { return String(x.code) === String(code); })[0];
+      if (!s) return [];
+      return (DB.makeups || []).filter(function (m) { return String(m.student_id) === String(s.id) && m.status === 'pending'; })
+        .map(function (m) {
+          var g = DB.groups.filter(function (x) { return String(x.id) === String(m.group_id); })[0];
+          return { id: m.id, mode: m.mode, group: g ? g.name : '', date: m.date };
+        });
+    },
+    setMakeup: async function (id, mode, groupName, date) {
+      var online = mode === 'online';
+      var gid = online ? null : DB.groupIds[groupName];
+      await SB.update('makeups', 'id=eq.' + id, { mode: online ? 'online' : 'center', group_id: gid, session_date: date || null });
+      await refresh(['makeups', 'log']);
+      return true;
+    },
+    completeMakeup: async function (id) {
+      await SB.update('makeups', 'id=eq.' + id, { status: 'done' });
+      await refresh(['makeups', 'log']);
       return true;
     },
 
