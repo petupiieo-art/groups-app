@@ -341,7 +341,10 @@
       DB.attendance.filter(function (x) { return x.group === group && x.date === date; }).forEach(function (x) {
         if (have.indexOf(String(x.code)) !== -1) return;
         var st = DB.students.filter(function (y) { return String(y.code) === String(x.code); })[0];
-        rows.push({ id: x.id, code: x.code, name: st ? st.name : (x.name || ''), status: x.status, by: x.by, makeupId: '' });
+        var mk = (DB.makeups || []).filter(function (m) {
+          return st && String(m.student_id) === String(st.id) && String(m.group_id) === String(gid) && String(m.date) === String(date);
+        })[0];
+        rows.push({ id: x.id, code: x.code, name: st ? st.name : (x.name || ''), status: x.status, by: x.by, makeupId: mk ? mk.id : '' });
         have.push(String(x.code));
       });
       return rows;
