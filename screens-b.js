@@ -460,6 +460,9 @@
       '<button class="btn primary" onclick="Screens.savePassword()">حفظ الباسورد</button>' +
       '<div class="note">الباسورد بيتغير على حسابك أنت. لو أنت أدمن، تقدر كمان تعمل حساب مساعد من «الموظفين والصلاحيات».</div></div>';
 
+    out += '<div class="card"><div class="card-head"><h3>' + UI.esc((window.CONFIG && CONFIG.APP_NAME) || 'مدار') + '</h3></div>' +
+      '<div class="t2 muted">كل حاجة بتدور حواليه</div>' +
+      '<div class="note">حضور، درجات، وفلوس مجموعاتك في مكان واحد.</div></div>';
     out += '<div class="card"><div class="card-head"><h3>الحساب</h3></div>' +
       '<div class="kv"><span class="muted">الإيميل</span><b>' + UI.esc(u.email) + '</b></div>' +
       '<div class="kv"><span class="muted">الدور</span><b>' + (Store.isAdmin(u) ? 'أدمن — صاحب المكان' : 'مساعد') + '</b></div>' +
