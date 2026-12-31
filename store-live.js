@@ -337,6 +337,13 @@
         var r = DB.attendance.filter(function (x) { return x.date === date && String(x.code) === String(st.code); })[0];
         rows.push({ id: r ? r.id : '', code: st.code, name: st.name, status: r ? r.status : '', makeupId: m.id });
       });
+      // أي تسجيل حضور في الحصة دي لطالب مش من المجموعة (تعويض خلص، أو طالب اتنقل) لازم يظهر برضه
+      DB.attendance.filter(function (x) { return x.group === group && x.date === date; }).forEach(function (x) {
+        if (have.indexOf(String(x.code)) !== -1) return;
+        var st = DB.students.filter(function (y) { return String(y.code) === String(x.code); })[0];
+        rows.push({ id: x.id, code: x.code, name: st ? st.name : (x.name || ''), status: x.status, by: x.by, makeupId: '' });
+        have.push(String(x.code));
+      });
       return rows;
     },
 
