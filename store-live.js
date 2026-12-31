@@ -485,7 +485,7 @@
       return this.students().map(function (s) {
         var r = self.student(s.code);
         return { code: s.code, name: s.name, group: s.group, parent: s.parent, absent: r.stats.absent, makeups: r.stats.makeups, open: r.stats.openAbsences, status: r.stats.openAbsences >= 3 ? 'متابعة عاجلة' : r.stats.openAbsences ? 'متابعة' : 'منتظم', last: (r.stats.rows.filter(function (x) { return x.status === 'غائب'; })[0] || {}).date || '' };
-      }).filter(function (r) { return r.absent > 0; }).sort(function (a, b) { return b.absent - a.absent; });
+      }).filter(function (r) { return r.absent > 0 || (self.pendingMakeups(r.code) || []).length > 0; }).sort(function (a, b) { return b.absent - a.absent; });
     },
     missingSessions: function () {
       var out = [], self = this;
