@@ -37,7 +37,7 @@
     out += '<div class="list">';
     rows.forEach(function (r, i) {
       out += '<div class="li" style="cursor:default"><div class="code num">' + r.code + '</div>' +
-        '<div class="nm"><b>' + UI.esc(r.name) + '</b></div>' +
+        '<div class="nm"><b>' + UI.esc(r.name) + '</b>' + (r.makeupId ? ' <span class="chip warn sm">تعويض</span>' : '') + '</div>' +
         '<div class="chips">' +
         ['حاضر', 'غائب', 'معتذر'].map(function (st) {
           var cls = r.status === st ? (st === 'حاضر' ? 'ok' : st === 'غائب' ? 'no' : 'warn') : '';
@@ -128,11 +128,18 @@
     var out = '<div class="page-title">الغياب والتعويضات</div><div class="page-sub">' + rows.length + ' طالب عندهم غياب</div>';
     if (!rows.length) out += '<div class="empty">مفيش غياب مسجل</div>';
     rows.forEach(function (r) {
+      var pend = Store.pendingMakeups ? Store.pendingMakeups(r.code) : [];
       out += '<div class="card tight"><div class="row" style="border-top:0">' +
         '<div class="grow" onclick="location.hash=\'#/student/' + r.code + '\'"><div class="t1">' + UI.esc(r.name) + '</div>' +
         '<div class="t2">' + UI.esc(r.group) + ' · ' + (r.last ? 'آخر غياب ' + UI.niceDate(r.last) : '') + '</div></div>' +
         '<div class="end"><span class="chip ' + (r.open >= 3 ? 'no' : 'warn') + ' sm">' + r.open + ' غياب مفتوح</span></div></div>' +
         (r.makeups ? '<div class="small dim" style="margin-top:6px">اتعمل ' + r.makeups + ' تعويض من ' + r.absent + ' غياب</div>' : '') +
+        pend.map(function (p) {
+          return '<div class="small" style="margin-top:6px;display:flex;gap:6px;align-items:center;flex-wrap:wrap">' +
+            '<span class="chip warn sm">' + (p.mode === 'online' ? 'أونلاين' : UI.esc(p.group)) + ' · ' + UI.niceDate(p.date) + '</span>' +
+            '<button class="chip sm" data-id="' + p.id + '" data-code="' + r.code + '" onclick="Screens.repoint(this.dataset.id, this.dataset.code)">غيّر الوجهة</button>' +
+            '<button class="chip ok sm" data-id="' + p.id + '" onclick="Screens.doneMakeup(this.dataset.id)">تم</button></div>';
+        }).join('') +
         '<div style="display:flex;gap:8px;margin-top:8px">' +
         '<button class="btn ghost sm" onclick="Screens.makeup(\'' + r.code + '\')">حصة تعويض</button>' +
         '<a class="btn ghost sm" href="#/messages/' + r.code + '">رسالة لولي الأمر</a></div></div>';
@@ -140,17 +147,50 @@
     return out;
   };
   S.makeup = function (code) {
-    UI.sheet('<h3>حصة تعويض</h3><div class="muted small" style="margin-bottom:10px">التعويض بيتسجل في سجل الغياب وبيقلل الغياب المفتوح.</div>' +
-      '<label class="field"><span>التاريخ</span><input class="input" type="date" id="mk_date" value="' + UI.todayISO() + '"></label>' +
+    var groups = Store.allGroups();
+    var r = Store.student(code);
+    var cur = r ? r.student.group : (groups[0] && groups[0].name);
+    Store._mkMode = 'center';
+    UI.sheet('<h3>حصة تعويض</h3><div class="muted small" style="margin-bottom:10px">التعويض بيروح لحصة واحدة بس: أونلاين أو في مجموعة تانية. لازم يتسجل حاضر في الحصة دي عشان يتقفل.</div>' +
+      '<div class="seg" id="mk_mode"><button class="on" onclick="Screens.mkMode(this,\'center\')">سنتر تاني</button>' +
+      '<button onclick="Screens.mkMode(this,\'online\')">أونلاين</button></div>' +
+      '<div id="mk_group_box"><label class="field"><span>المجموعة</span><select class="input" id="mk_group">' +
+      groups.map(function (g) { return '<option ' + (g.name === cur ? 'selected' : '') + '>' + UI.esc(g.name) + '</option>'; }).join('') +
+      '</select></label></div>' +
+      '<label class="field"><span>تاريخ الحصة</span><input class="input" type="date" id="mk_date" value="' + UI.todayISO() + '"></label>' +
       '<button class="btn primary" onclick="Screens.saveMakeup(\'' + code + '\')">حفظ التعويض</button>');
   };
+  S.mkMode = function (btn, mode) {
+    Array.prototype.forEach.call(btn.parentNode.children, function (b) { b.classList.remove('on'); });
+    btn.classList.add('on');
+    Store._mkMode = mode;
+    var box = document.getElementById('mk_group_box');
+    if (box) box.style.display = mode === 'online' ? 'none' : '';
+  };
   S.saveMakeup = function (code) {
-    var d = document.getElementById('mk_date').value;
-    if (!d) return UI.toast('اختار تاريخ التعويض');
+    var mode = Store._mkMode || 'center';
+    var d = (document.getElementById('mk_date') || {}).value;
+    var g = (document.getElementById('mk_group') || {}).value;
+    if (!d) return UI.toast('اختار تاريخ الحصة');
+    var editId = Store._mkEditId || null;
     UI.toast('بنحفظ…');
-    Store.saveMakeup(code, d).then(function () {
-      UI.closeSheet(); UI.toast('اتسجل التعويض وقل الغياب المفتوح'); App.render();
+    var pr = editId ? Store.setMakeup(editId, mode, g, d) : Store.saveMakeup(code, mode, g, d);
+    pr.then(function () {
+      Store._mkEditId = null;
+      UI.closeSheet();
+      UI.toast(editId ? 'اتغيّرت وجهة التعويض' : (mode === 'online' ? 'اتسجل تعويض أونلاين' : 'اتسجل التعويض في ' + g));
+      App.render();
     }).catch(function (e) { UI.toast('مش عارفين نحفظ: ' + (e && e.message ? e.message : '')); });
+  };
+  S.repoint = function (id, code) {
+    Store._mkEditId = id;
+    S.makeup(code);
+  };
+  S.doneMakeup = function (id) {
+    UI.confirmSheet('التعويض اتعمل؟', 'هيتقفل التعويض ويقل الغياب المفتوح.', function () {
+      Store.completeMakeup(id).then(function () { UI.toast('اتقفل التعويض'); App.render(); })
+        .catch(function (e) { UI.toast('مش عارفين: ' + (e && e.message ? e.message : '')); });
+    });
   };
 
   /* ---------- الحصص الناقصة ---------- */
