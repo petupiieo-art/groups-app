@@ -172,6 +172,7 @@
     });
     out += '</div>';
 
+    out += '<a class="btn ghost" style="margin-bottom:12px" href="#/record/' + encodeURIComponent(s.code) + '">' + I('clock') + ' السجل الكامل</a>';
     out += '<div class="grid2"><a class="btn ghost" href="#/qr/' + encodeURIComponent(s.code) + '">' + I('qr') + ' كود الطالب</a>' +
       '<a class="btn ghost" href="#/messages/' + s.code + '">' + I('msg') + ' رسالة</a></div>';
     return out;
@@ -275,6 +276,52 @@
       ((document.getElementById('pk_receipt') || {}).value || '').trim())
       .then(function () { UI.closeSheet(); UI.toast('اتسجل الباكدج والدفعة'); App.render(); })
       .catch(function (e) { UI.toast('مش عارفين نحفظ: ' + (e && e.message ? e.message : '')); });
+  };
+
+  S.record = function (params) {
+    var r = Store.studentRecord ? Store.studentRecord(params.code) : null;
+    if (!r) return '<div class="empty">مفيش طالب بالكود ده</div>';
+    var s = r.student;
+    var out = '<a class="back" href="#/student/' + encodeURIComponent(s.code) + '">' + I('back') + ' ' + UI.esc(s.name) + '</a>' +
+      '<div class="page-title">سجل الطالب</div><div class="page-sub">كود ' + s.code + ' · ' + UI.esc(s.group) + '</div>';
+
+    out += '<div class="card"><div class="card-head"><h3>الحصص اللي حضرها</h3><span class="badge teal">' + r.attendance.filter(function (a) { return a.status === 'حاضر'; }).length + '</span></div>';
+    if (!r.attendance.length) out += '<div class="empty">مفيش حضور مسجل</div>';
+    r.attendance.slice(0, 40).forEach(function (a) {
+      out += '<div class="row"><span class="dot ' + (a.status === 'حاضر' ? '' : a.status === 'غائب' ? 'red' : 'amber') + '"></span>' +
+        '<div class="grow"><div class="t1">' + UI.dayName(a.date) + ' ' + UI.niceDate(a.date) + '</div><div class="t2">' + UI.esc(a.group) + '</div></div>' +
+        '<div class="end">' + UI.statusChip(a.status) + '</div></div>';
+    });
+    out += '</div>';
+
+    var center = r.makeups.filter(function (m) { return m.mode === 'center'; });
+    out += '<div class="card"><div class="card-head"><h3>تعويضات في سنتر تاني</h3><span class="badge">' + center.length + '</span></div>';
+    if (!center.length) out += '<div class="empty">مفيش</div>';
+    center.forEach(function (m) {
+      out += '<div class="row"><span class="dot"></span><div class="grow"><div class="t1">' + UI.esc(m.group) + '</div>' +
+        '<div class="t2">' + UI.niceDate(m.date) + '</div></div><div class="end"><span class="chip ' + (m.status === 'done' ? 'ok' : 'warn') + ' sm">' + (m.status === 'done' ? 'اتعمل' : 'مستني') + '</span></div></div>';
+    });
+    out += '</div>';
+
+    var online = r.makeups.filter(function (m) { return m.mode === 'online'; });
+    out += '<div class="card"><div class="card-head"><h3>تعويضات أونلاين</h3><span class="badge">' + online.length + '</span></div>';
+    if (!online.length) out += '<div class="empty">مفيش</div>';
+    online.forEach(function (m) {
+      out += '<div class="row"><span class="dot"></span><div class="grow"><div class="t1">أونلاين</div>' +
+        '<div class="t2">' + UI.niceDate(m.date) + '</div></div><div class="end"><span class="chip ' + (m.status === 'done' ? 'ok' : 'warn') + ' sm">' + (m.status === 'done' ? 'اتعمل' : 'مستني') + '</span></div></div>';
+    });
+    out += '</div>';
+
+    out += '<div class="card"><div class="card-head"><h3>كل الدرجات</h3><span class="badge teal">' + r.grades.length + '</span></div>';
+    if (!r.grades.length) out += '<div class="empty">مفيش درجات</div>';
+    r.grades.forEach(function (g) {
+      var label = g.kind === 'session' ? 'درجة حصة' : g.kind === 'makeup' ? 'حصة تعويض' : (g.exam || 'امتحان شامل');
+      out += '<div class="row"><span class="dot"></span><div class="grow"><div class="t1">' + UI.esc(label) + '</div>' +
+        '<div class="t2">' + UI.niceDate(g.date) + (g.kind === 'makeup' ? '' : ' · من ' + g.max) + '</div></div>' +
+        '<div class="end"><span class="chip ' + (g.kind === 'makeup' ? 'warn' : 'ok') + '">' + (g.kind === 'makeup' ? 'تعويض' : g.score) + '</span></div></div>';
+    });
+    out += '</div>';
+    return out;
   };
 
   S.studentNew = function () {
